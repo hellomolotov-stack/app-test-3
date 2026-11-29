@@ -4,7 +4,7 @@ import { setUiCopy } from './copy-editor.js';
 import { bookingNotOpen, opensPhrase } from '../booking-opens.js';
 import { ensureSmoothDem, smoothDemTiles } from './smooth-dem.js';
 import { requireAdmission } from './admission.js';
-import { hikeTiming, isUpcomingHike, moscowDateKey, nextHikeMonthWaitlistDate } from '../hike-timing.js';
+import { hikeTiming, isInactiveHike, isPostponed, isUpcomingHike, moscowDateKey, nextHikeMonthWaitlistDate } from '../hike-timing.js';
 import { trackFunnel } from '../analytics.js';
 import { passCodeFor } from '../pass-store.js';
 import { isAdmissionPilot, admission } from '../admission.js';
@@ -139,7 +139,7 @@ export function renderCalendar(container) {
                 innerHtml += `<span class="calendar-emoji">${hike.emoji}</span>`;
             else {
                 const hikeIndex = state.hikesWithTitle.findIndex(h => h.date === dateStr);
-                if (!isPast && hikeIndex !== -1 && state.hikeBookingStatus[hikeIndex] === true && !isCancelled) {
+                if (!isPast && hikeIndex !== -1 && state.hikeBookingStatus[hikeIndex] === true && !isInactiveHike(hike)) {
                     innerHtml += `<span data-app-copy="copy_a6296025843caf7069a8" class="calendar-emoji">🎟️</span>`;
                     classes += ' booked-day';
                 }
@@ -278,8 +278,7 @@ function setFeedWaitlist(date, on) {
     window.dispatchEvent(new CustomEvent('club:waitlist-updated', { detail: { date, on } }));
 }
 
-// 🌧️ в эмоджи события = дата перенесена (из-за погоды): дождик и честная подпись вместо «готовим»
-export const isPostponed = h => /🌧/.test(h?.emoji || '');
+export { isPostponed };
 function feedTeaserLabel(h) {
     if (isPostponed(h)) return 'дата перенесена';
     return /🏄/.test(h.emoji || '') ? 'готовим событие' : 'готовим хайк';
@@ -474,7 +473,7 @@ function feedRow(h, nearestDate = '') {
     const img = h.image && !cancelled && !postponed ? ` style="background-image:url('${String(h.image).replace(/'/g, '%27')}')"` : '';
     return `<div class="ef-row${cancelled ? ' is-off' : ''}${isPast ? '' : ' is-future'}${isCity ? ' is-city' : ''}"${isTeaser ? '' : ` data-open="${h.date}"`}>
         <div class="${thumbCls}"${img}>${img ? '' : icon}<span class="ef-thumb-date">${d.getDate()} ${FEED_MONTHS_SHORT[d.getMonth()]}</span></div>
-        <div class="ef-row-mid"><div class="ef-row-title">${isTeaser ? feedTeaserLabel(h) : h.title}</div><div class="ef-row-sub">${sub}<span data-going-for="${isPast && !cancelled && !isTeaser ? h.date : ''}"></span></div></div>
+        <div class="ef-row-mid"><div class="ef-row-title">${isTeaser ? feedTeaserLabel(h) : h.title}</div><div class="ef-row-sub">${sub}<span data-going-for="${isPast && !cancelled && !postponed && !isTeaser ? h.date : ''}"></span></div></div>
         ${action}
     </div>`;
 }
@@ -512,7 +511,7 @@ function renderEventsFeed(container) {
     }
 
     const strip = months.map(k => {
-        const monthEvents = events.filter(h => h.date.startsWith(k) && h.cancelled !== true && h.title && h.title.trim());
+        const monthEvents = events.filter(h => h.date.startsWith(k) && !isInactiveHike(h) && h.title && h.title.trim());
         const planned = events.filter(h => h.date.startsWith(k) && h.date >= today && h.cancelled !== true);
         const segs = monthEvents.map(h => {
             const cls = feedIsCity(h) ? 'is-city' : feedIsWoman(h) ? 'is-woman' : '';
@@ -528,7 +527,7 @@ function renderEventsFeed(container) {
     const monthEvents = events.filter(h => h.date.startsWith(feedMonth));
     const future = monthEvents.filter(h => h.date >= today);
     const past = monthEvents.filter(h => h.date < today).reverse();
-    const count = monthEvents.filter(h => h.title && h.title.trim() && h.cancelled !== true).length;
+    const count = monthEvents.filter(h => h.title && h.title.trim() && !isInactiveHike(h)).length;
     const monthName = FEED_MONTHS[Number(feedMonth.slice(5)) - 1];
     const countWord = count % 10 === 1 && count % 100 !== 11 ? 'событие' : (count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 10 || count % 100 >= 20)) ? 'события' : 'событий';
     const listHtml = (future.length || past.length)
@@ -2031,7 +2030,7 @@ export function getTotalCardsCount() {
 export function showBottomSheet(index) {
     if (!state.hikesWithTitle.length || !state.hikesWithTitle[index]) return;
     // анонс без записи (js/booking-opens.js): детали откроются вместе с записью
-    if (bookingNotOpen(state.hikesWithTitle[index].date)) {
+    if (!isInactiveHike(state.hikesWithTitle[index]) && bookingNotOpen(state.hikesWithTitle[index].date)) {
         const d = state.hikesWithTitle[index].date;
         feedToast(`маршрут и запись откроем ${opensPhrase(d)}${isWaitlisted(d) ? ' – ты в списке первых' : ''}`);
         return;
@@ -2099,7 +2098,7 @@ export function showBottomSheet(index) {
         const hike = state.hikesWithTitle[curSheetIndex()];
         if (!hike) return;
         // 16.11: анонс без записи – если долистали до него в шторке: название, дата и «запись откроется …», без деталей и записи
-        if (bookingNotOpen(hike.date)) {
+        if (!isInactiveHike(hike) && bookingNotOpen(hike.date)) {
             const d = new Date(hike.date + 'T12:00:00');
             const WDF = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
             contentWrapper.classList.remove('city-sheet', 'bookclub-sheet');
@@ -2135,7 +2134,7 @@ export function showBottomSheet(index) {
             contentWrapper.classList.add('city-sheet');
         }
 
-        const isCancelled = hike.cancelled === true;
+        const isInactive = isInactiveHike(hike);
         const isPlaceholder = !hike.title || hike.title.trim() === '';
 
         const monthNamesArr = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -2207,7 +2206,7 @@ export function showBottomSheet(index) {
         }
 
         let shareButtonHtml = '';
-        if (!isPlaceholder && !isCancelled) {
+        if (!isPlaceholder && !isInactive) {
             let buttonColor, buttonTextColor, buttonText;
             if (isBookClub) {
                 buttonColor = '#FFF1B2';
@@ -2262,7 +2261,7 @@ export function showBottomSheet(index) {
         }
 
         let extraInfoHtml = '';
-        if (!isPast && !isCancelled && !isPlaceholder) {
+        if (!isPast && !isInactive && !isPlaceholder) {
             extraInfoHtml = '<div class="hike-extra-info">';
             if (hike.start_time) {
                 if (isCity || isBookClub) {
@@ -2389,12 +2388,12 @@ export function showBottomSheet(index) {
             </div>
             ${state.pendingInvite?.date === hike.date && !state.hikeBookingStatus[state.hikesWithTitle.findIndex(h => h.date === hike.date)] ? `<div class="inv-sheet-banner" id="inviteSheetBanner">🎟️ ${String(state.pendingInvite.name || 'член клуба').replace(/</g, '&lt;')} берёт тебя своим +1 – для тебя <b data-app-copy="copy_cabe9668a66a2b40b78d">без билета</b>. сдвинь «иду» внизу, чтобы записаться</div>` : ''}
             ${imageHtml}
-            ${isRedesign() && !isPlaceholder && !isCancelled ? '<div class="rd-sheet-going" id="rdSheetGoing"></div>' : ''}
+            ${isRedesign() && !isPlaceholder && !isInactive ? '<div class="rd-sheet-going" id="rdSheetGoing"></div>' : ''}
             ${extraInfoHtml}
             ${sectionsHtml}
             ${inviteButtonHtml}
             ${shareButtonHtml}
-            ${!isPlaceholder && !hike.cancelled && new Date(hike.date) >= new Date().setHours(0, 0, 0, 0) ? `<button class="hike-ask-row" id="hikeAskBtn">есть вопрос про ${isCity || isBookClub ? 'это событие' : 'этот хайк'}? <b data-app-copy="copy_f5519113efaa604fe21d">спросить ›</b></button>` : ''}
+            ${!isPlaceholder && !isInactive && new Date(hike.date) >= new Date().setHours(0, 0, 0, 0) ? `<button class="hike-ask-row" id="hikeAskBtn">есть вопрос про ${isCity || isBookClub ? 'это событие' : 'этот хайк'}? <b data-app-copy="copy_f5519113efaa604fe21d">спросить ›</b></button>` : ''}
         `;
 
         if (sheetA) {
@@ -2487,7 +2486,7 @@ export function showBottomSheet(index) {
             });
         });
 
-        if (!isCancelled && !isPlaceholder) {
+        if (!isInactive && !isPlaceholder) {
             const updateAvatars = async (participants, totalCount) => {
                 const count = totalCount !== undefined ? totalCount : participants.length;
                 const countEl = contentWrapper.querySelector('#participantCountValue');
@@ -2574,7 +2573,7 @@ export function showBottomSheet(index) {
             }
         }
 
-        if (isPast && !isCancelled && !isPlaceholder) {
+        if (isPast && !isInactive && !isPlaceholder) {
             import('./post-hike-story-banner.js').then(({ completedPhotoHike, openPhotoStoryFor }) => {
                 if (!contentWrapper.isConnected || !completedPhotoHike(hike) || hikeTrackPoints(hike).length < 2) return;
                 if (contentWrapper.querySelector('[data-past-photo-story]')) return;
@@ -3041,7 +3040,7 @@ function fillPlus1Slot() {
     const hike = state.hikesWithTitle[idx];
     const isPast = hike && new Date(hike.date) < new Date().setHours(0, 0, 0, 0);
     const ok = hike && state.userCard?.status === 'active' && state.hikeBookingStatus[idx]
-        && !isPast && hike.cancelled !== true && !(hike.city === true || hike.city === 'yes') && hike.book_club !== true;
+        && !isPast && !isInactiveHike(hike) && !(hike.city === true || hike.city === 'yes') && hike.book_club !== true;
     if (!ok) { slot.innerHTML = ''; slot.dataset.date = ''; return; }
     if (slot.dataset.date === hike.date && slot.firstChild) return;
     slot.dataset.date = hike.date;
@@ -3115,6 +3114,7 @@ function updateFloatingSheetButtons() {
 
     const isPlaceholder = !hike.title || hike.title.trim() === '';
     const isCancelled = hike.cancelled === true;
+    const isInactive = isInactiveHike(hike);
     const isCity = (hike.city === true || hike.city === 'yes');
     const isBookClub = hike.book_club === true;
     const isGuest = state.userCard.status !== 'active';
@@ -3124,14 +3124,14 @@ function updateFloatingSheetButtons() {
     // Фазы по времени в день хайка:
     //   запись на хайк закрывается через час после старта, не позднее 18:00 МСК
     //   хайк завершён с 18:00 МСК
-    const isCompletedToday = !isCancelled && !isPlaceholder && timing.isCompletedToday;
-    const isClosedRegistration = !isPast && !isCancelled && !isPlaceholder && timing.isClosed && !isCompletedToday;
+    const isCompletedToday = !isInactive && !isPlaceholder && timing.isCompletedToday;
+    const isClosedRegistration = !isPast && !isInactive && !isPlaceholder && timing.isClosed && !isCompletedToday;
 
     const hikeIntent = container.querySelector('.hike-intent');
     container.innerHTML = '';
     container.classList.remove('has-plates');
     // анонс без записи: вместо записи – «сообщить об открытии записи» (лист ожидания)
-    if (bookingNotOpen(hike.date)) {
+    if (!isInactive && bookingNotOpen(hike.date)) {
         const on = isWaitlisted(hike.date);
         container.innerHTML = `<button type="button" class="btn ${on ? 'btn-outline' : 'btn-yellow'}" id="annNotifyBtn">${on ? '✓ сообщим об открытии' : 'сообщить об открытии записи'}</button>`;
         container.querySelector('#annNotifyBtn').addEventListener('click', async event => {
@@ -3143,12 +3143,12 @@ function updateFloatingSheetButtons() {
 
     // Бокс предлагаем только на ближайшем актуальном хайке с открытой записью.
     // плашка над слайдером – и для записавшихся тоже (14.11: бокс можно взять после записи)
-    if (!isCancelled && !isPlaceholder && !isCity && !isBookClub && !isClosedRegistration && hikingBoxEnabled(hike.date)) {
+    if (!isInactive && !isPlaceholder && !isCity && !isBookClub && !isClosedRegistration && hikingBoxEnabled(hike.date)) {
         mountHikingBoxPlate(container, hike, isGuest);
     }
 
     // Городские события / книжный клуб: для гостей – баннеры (книжный клуб) или свайп (город)
-    if ((isCity || isBookClub) && !isPast && !isCancelled && !isPlaceholder) {
+    if ((isCity || isBookClub) && !isPast && !isInactive && !isPlaceholder) {
         if (isGuest && isBookClub) {
             // Баннер "вход по карте" только для книжного клуба
             const infoMsg = document.createElement('div');
@@ -3258,7 +3258,7 @@ function updateFloatingSheetButtons() {
         return;
     }
 
-    if (isPostponed(hike) && !isPast) {
+    if (isPostponed(hike) && !isCancelled) {
         const rainMsg = document.createElement('div');
         rainMsg.className = 'availability-floating rain-plate';
         rainMsg.innerHTML = '<span data-app-copy="copy_3255a4cc14c4edd8ee54" class="rain-plate-ic">🌧️</span><span><b data-app-copy="copy_19452ce27613304ff2e6">дата перенесена</b><small data-app-copy="copy_eb18f8d0fb54d555d619">погода не пускает в горы – новую дату объявим в календаре</small></span>';
@@ -3641,7 +3641,7 @@ async function showCityGuestPopup(hikeDate, hikeTitle, onClose) {
 
 export async function showGuestBookingPopup(hikeDate, hikeTitle, onClose, feature = 'hike') {
     const targetHike = state.hikesWithTitle.find(h => h.date === hikeDate);
-    if (targetHike && !feedIsCity(targetHike) && targetHike.book_club !== true && hikeTiming(targetHike).isClosed) {
+    if (targetHike && (isInactiveHike(targetHike) || (!feedIsCity(targetHike) && targetHike.book_club !== true && hikeTiming(targetHike).isClosed))) {
         onClose?.();
         refreshBottomSheetIfOpen();
         return;
@@ -4476,7 +4476,7 @@ export function showHikePickerSheet() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const upcoming = (state.hikesWithTitle || [])
-        .filter(h => h.date && !h.cancelled && h.city !== true && h.city !== 'yes' && h.book_club !== true && new Date(h.date) >= today)
+        .filter(h => h.date && !isInactiveHike(h) && h.city !== true && h.city !== 'yes' && h.book_club !== true && new Date(h.date) >= today)
         .slice(0, 6);
     if (!upcoming.length) return;
 
@@ -4553,6 +4553,8 @@ function updateTicketPaymentControls(hikeDate, phase) {
 
 async function startTicketPurchase(hikeDate, hikeTitle, logLabel) {
     if (ticketPurchase) return;
+    const hike = state.hikesWithTitle.find(h => h.date === hikeDate);
+    if (!hike || isInactiveHike(hike)) { refreshBottomSheetIfOpen(); return; }
     ticketPurchase = { hikeDate, userId: state.user?.id };
     updateTicketPaymentControls(hikeDate, 'creating');
     log(logLabel, true, state.user, { hike_date: hikeDate });
@@ -4883,12 +4885,15 @@ async function registerByInvite(hikeDate, hikeTitle, onClose) {
 }
 
 async function showHikeRegisterChoicePopup(hikeDate, hikeTitle, onClose, direct = false) {
-    const hike = state.hikesWithTitle.find(h => h.date === hikeDate);
-    if (hike && hikeTiming(hike).isClosed) { onClose?.(); refreshBottomSheetIfOpen(); return; }
+    const unavailable = () => {
+        const hike = state.hikesWithTitle.find(h => h.date === hikeDate);
+        return !hike || isInactiveHike(hike) || hikeTiming(hike).isClosed;
+    };
+    if (unavailable()) { onClose?.(); refreshBottomSheetIfOpen(); return; }
     // по приглашению +1 анкета не нужна – за человека ручается тот, кто его позвал
     if (state.pendingInvite?.date === hikeDate) return registerByInvite(hikeDate, hikeTitle, onClose);
     if (!await requireAdmission({ hikeDate, hikeTitle }, onClose)) return;
-    if (hike && hikeTiming(hike).isClosed) { onClose?.(); refreshBottomSheetIfOpen(); return; }
+    if (unavailable()) { onClose?.(); refreshBottomSheetIfOpen(); return; }
     // места на экране могли прийти из кэша сервера (до 10 с) – перед покупкой сверяемся без кэша.
     // Нет ответа – не мешаем записи (как было раньше).
     if (!passCodeFor(hikeDate)) {

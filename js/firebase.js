@@ -87,7 +87,7 @@ export function hikesFromSnapshot(hikes) {
             summary_title: data.summary_title || '',
             capacity: Number(data.capacity) || 0,
             half_image: data.half_image || '',
-            cancelled: data.cancelled === true || data.cancelled === 'yes' || data.cancelled === '1',
+            cancelled: isYes(data.cancelled) || ['true', '1'].includes(String(data.cancelled).trim().toLowerCase()),
             city: isYes(data.city),
             book_club: isYes(data.book_club),
             emoji: data.emoji || '',

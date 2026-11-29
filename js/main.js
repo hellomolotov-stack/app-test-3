@@ -20,7 +20,7 @@ import { ROBOKASSA_LINK, SEASON_CARD_LINK, PERMANENT_CARD_LINK } from './config.
 import { showAnimatedLoader, hideAnimatedLoader, showBottomNav, setUserInteracted, setManualNav, updateActiveNav, setActiveNav, resetNavActive, cleanupProfileOverlays } from './ui/common.js';
 import { renderHome } from './ui/home.js';
 import { renderNewcomerPage, renderGuestPrivileges, renderPriv, renderGift, renderPassPage, renderSafetyPage } from './ui/privileges.js';
-import { renderProfiles } from './ui/profiles.js';
+import { refreshOpenProfilesAfterHikeChange, renderProfiles } from './ui/profiles.js';
 import { showBottomSheet, showGuestBookingPopup, showRegistrationSuccess, refreshBottomSheetIfOpen, completeTicketRegistration, confirmTicketPaymentReturn, hasConfirmedTicketReturn, offerPendingTicketRecovery, TICKET_PENDING_TTL } from './ui/calendar.js';
 import { mountBotTab, showBotTabHint } from './ui/bot-nudge.js';
 import { mountLumen, setLumenContext, setLumenEligibility } from './ui/lumen.js';
@@ -884,6 +884,7 @@ async function loadAppData() {
             state.hikesData = Object.fromEntries(newList.map(h => [h.date, h]));
             state.hikesWithTitle = newList.filter(h => h.title && h.title.trim() !== '');
             window.dispatchEvent(new Event('club:hikes-updated'));
+            refreshOpenProfilesAfterHikeChange();
             applyOwnerBookings(); // #5: переприменить записи владельца при обновлении хайков
             saveCachedState();
             earlyRenderHome(); // показать экран сразу, как пришли хайки (для тех, у кого нет кэша)

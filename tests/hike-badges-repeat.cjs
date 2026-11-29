@@ -15,6 +15,13 @@ const mock=async(url,opts={})=>{
 (async()=>{
  const original=global.fetch;global.fetch=mock;
  try{
+  for (const status of [{ emoji: '🌧️' }, { cancelled: true }, { cancelled: '1' }]) {
+   db.hikes[date] = { title: 'хайк на Аю-Даг', ...status };
+   const inactive = await grantHikeBadges(date, 'test', { fetcher: mock });
+   assert.equal(inactive.skipped, 'не хайк');
+   assert.equal(writes, 0, 'Inactive hike cannot write grants or a completion marker');
+  }
+  db.hikes[date] = { title: 'хайк на Аю-Даг' };
   const result=await grantHikeBadges(date,'test',{fetcher:mock});
   assert.equal(result.people.length,1);assert.equal(db.clubAchievements.r.grants['1'].count,2);
   assert.deepEqual(db.clubAchievements.r.grants['1'].dates,['2025-11-23',date]);

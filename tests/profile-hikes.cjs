@@ -15,8 +15,9 @@ const hikes = [
     { date: date(-1), title: 'Past' },
     { date: date(1), title: 'Cancelled', cancelled: true },
     { date: date(2), title: 'Kant' },
+    { date: date(1), title: 'Postponed with a title', emoji: '🌧️' },
 ];
-let participants = { [date(10)]: ['1', '2'], [date(2)]: ['2'] };
+let participants = { [date(1)]: ['1', '3'], [date(10)]: ['1', '2'], [date(2)]: ['2'] };
 const reads = [], opened = [], links = [], filters = [];
 const main = {
     _html: '',
@@ -67,6 +68,7 @@ const context = vm.createContext({
     achievementsVisible: () => false, loadAchievementCollections: async () => ({}),
     isRedesign: () => false, setRdGlow() {}, fetchGoingFromServer: async () => ({}), mountCircle() {},
 });
+vm.runInContext(fs.readFileSync('js/hike-timing.js', 'utf8').replace(/export /g, ''), context);
 vm.runInContext(source, context);
 
 (async () => {
@@ -110,6 +112,11 @@ vm.runInContext(source, context);
     filters[1].click();
     await context.renderProfiles();
     assert.equal(filters[0].pressed, 'true', 'Re-entering always resets to all');
+    const kant = hikes.find(hike => hike.title === 'Kant');
+    kant.emoji = '🌧️';
+    await context.refreshOpenProfilesAfterHikeChange();
+    assert.equal((await context.getNextHikeForUser(2)).title, 'Demerdzhi', 'An open profile switches to the next active booking');
+    delete kant.emoji;
     participants = {};
     await context.renderProfiles();
     assert.equal(links.length, 0, 'Reload removes cancelled registrations without stale cache');

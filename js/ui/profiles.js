@@ -2,6 +2,7 @@ import { setUiCopy } from './copy-editor.js';
 // js/ui/profiles.js
 import { haptic, openLink, mainDiv, subtitle, tg, formatDateForDisplay, normalizeDate } from '../utils.js';
 import { state } from '../state.js';
+import { isInactiveHike } from '../hike-timing.js';
 import { log, syncProfileToSheet, syncProfileDeleteToSheet } from '../api.js';
 import {
     loadAllProfiles, loadMyProfile, saveProfile, deleteProfile, loadHikeParticipantIds, loadRouteFavorites,
@@ -39,9 +40,8 @@ async function loadProfilesData() {
     participantsLoadFailed = false;
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const future = state.hikesWithTitle
-        .filter(h => !h.cancelled && new Date(`${normalizeDate(h.date)}T00:00:00`) >= today)
+        .filter(h => !isInactiveHike(h) && new Date(`${normalizeDate(h.date)}T00:00:00`) >= today)
         .slice().sort((a, b) => normalizeDate(a.date).localeCompare(normalizeDate(b.date)));
-    nearestHikeDate = future[0]?.date || null;
     const results = await Promise.all(future.map(async hike => {
         try { return { hike, userIds: await loadHikeParticipantIds(hike.date) }; }
         catch (error) {
@@ -50,7 +50,9 @@ async function loadProfilesData() {
             return { hike, userIds: [] };
         }
     }));
-    results.forEach(({ hike, userIds }) => userIds.forEach(userId => {
+    const activeDates = new Set(state.hikesWithTitle.filter(hike => !isInactiveHike(hike)).map(hike => hike.date));
+    nearestHikeDate = future.find(hike => activeDates.has(hike.date))?.date || null;
+    results.filter(({ hike }) => activeDates.has(hike.date)).forEach(({ hike, userIds }) => userIds.forEach(userId => {
         if (!nextHikesByUser.has(String(userId))) nextHikesByUser.set(String(userId), hike);
     }));
 }
@@ -137,7 +139,7 @@ function wireProfileCardActions(container) {
             event.preventDefault();
             event.stopPropagation();
             const index = state.hikesWithTitle.findIndex(h => normalizeDate(h.date) === normalizeDate(link.dataset.hikeDate));
-            if (index < 0) return;
+            if (index < 0 || isInactiveHike(state.hikesWithTitle[index])) return;
             haptic();
             log('хайк из профиля', state.userCard.status !== 'active', state.user, { hike_date: link.dataset.hikeDate });
             showBottomSheet(index);
@@ -164,6 +166,16 @@ function renderProfilesColumns(cards) {
         else { rightCards.push(html); rightWeight += weight; }
     });
     return `<div class="profiles-two-columns"><div class="profiles-column">${leftCards.join('')}</div><div class="profiles-column">${rightCards.join('')}</div></div>`;
+}
+
+export function refreshOpenProfilesAfterHikeChange() {
+    const results = document.getElementById('profilesResults');
+    if (!results) return;
+    const activeDates = new Set(state.hikesWithTitle.filter(hike => !isInactiveHike(hike)).map(hike => hike.date));
+    if ((nearestHikeDate && !activeDates.has(nearestHikeDate))
+        || [...results.querySelectorAll('.profile-hike-link')].some(link => !activeDates.has(link.dataset.hikeDate))) {
+        return renderProfiles().catch(error => console.warn('Profile hike refresh:', error));
+    }
 }
 
 export async function renderProfiles() {

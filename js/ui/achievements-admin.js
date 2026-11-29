@@ -2,6 +2,7 @@ import { rarityLabel, achievementRequest } from '../achievements.js';
 import { MEDAL_LIBRARY, medalSrc } from '../achievements-medals.js';
 import { ACHIEVEMENT_CATEGORIES, catalogByTitle, categoryOf, routeBadgeForHike } from '../achievements-catalog.js';
 import { state } from '../state.js';
+import { isInactiveHike } from '../hike-timing.js';
 import { DEFAULT_TEXT } from './achievements-notify.js';
 
 // Админка → значки, три способа выдать:
@@ -159,7 +160,7 @@ export async function renderAchievementsAdmin(body) {
         return map;
     }
     // Выдать значок за выбранную дату. Повтор за ту же дату пропускаем.
-    async function grant(title, recips) {
+    async function grant(title, recips, hikeDate) {
         const m = MEDAL_LIBRARY.find(x => x.title === title);
         const c = catalogByTitle(title);
         const existing = ui.achievements.find(a => normT(a.title) === normT(title));
@@ -188,17 +189,18 @@ export async function renderAchievementsAdmin(body) {
         const list = Object.values(recipients);
         const dates = list.map(r => r.date).sort();
         const data = await achievementRequest('save', { id, revision, requestId: crypto.randomUUID(),
-            draft: { ...draft, date: dates[dates.length - 1], recipients: list }, medal: { imageUrl: medalUrl }, repeatAwardIds });
+            draft: { ...draft, date: dates[dates.length - 1], recipients: list }, medal: { imageUrl: medalUrl }, repeatAwardIds,
+            ...(hikeDate ? { awardHikeDate: hikeDate } : {}) });
         ui.achievements = [data.achievement, ...ui.achievements.filter(x => x.id !== data.achievement.id)];
         return repeatAwardIds.length;
     }
-    async function grantAll(jobs) {
+    async function grantAll(jobs, hikeDate) {
         ui.busy = true; ui.error = ''; ui.success = ''; paint();
         let done = 0, people = 0;
         try {
             for (const [title, recips] of jobs) {
                 ui.progress = `выдаю «${title}» · ${done + 1} из ${jobs.length}`; paint();
-                people += await grant(title, recips); done++;
+                people += await grant(title, recips, hikeDate); done++;
             }
             ui.success = `готово: значков – ${done}, новых выдач – ${people}. сообщение в бот – во вкладке «рассылки» → «🏅 новые значки»`;
             ui.pick = new Map();
@@ -254,7 +256,7 @@ export async function renderAchievementsAdmin(body) {
 
     // ── по хайку ──
     const pastHikes = () => Object.entries(state.hikesData || {}).map(([date, h]) => ({ ...h, date }))
-        .filter(h => /^\d{4}-\d{2}-\d{2}$/.test(h.date) && h.date <= today() && h.title?.trim() && !yes(h.city) && !yes(h.book_club) && !yes(h.cancelled))
+        .filter(h => /^\d{4}-\d{2}-\d{2}$/.test(h.date) && h.date <= today() && h.title?.trim() && !yes(h.city) && !yes(h.book_club) && !isInactiveHike(h))
         .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60);
     async function openHike(h) {
         ui.hike = h; ui.pick = new Map(); ui.hikePeople = new Map(); ui.roster = []; ui.success = ''; ui.error = '';
@@ -291,7 +293,10 @@ export async function renderAchievementsAdmin(body) {
     }
     function wireHike() {
         if (!ui.hike) {
-            body.querySelectorAll('[data-hike]').forEach(b => b.onclick = () => openHike(pastHikes().find(h => h.date === b.dataset.hike)));
+            body.querySelectorAll('[data-hike]').forEach(b => b.onclick = () => {
+                const hike = pastHikes().find(h => h.date === b.dataset.hike);
+                if (hike) openHike(hike); else paint();
+            });
             return;
         }
         body.querySelector('#awHikeChange').onclick = () => { ui.hike = null; ui.success = ''; paint(); };
@@ -307,7 +312,7 @@ export async function renderAchievementsAdmin(body) {
         paintWhoFound(add, new Set(ui.hikePeople.keys()));
         body.querySelector('#awGrantHike').onclick = () => {
             const recips = [...ui.hikePeople.values()].map(p => ({ userId: p.userId, name: p.name, date: ui.hike.date }));
-            grantAll([...ui.pick.keys()].map(t => [t, recips]));
+            grantAll([...ui.pick.keys()].map(t => [t, recips]), ui.hike.date);
         };
     }
     function modesHtml() {

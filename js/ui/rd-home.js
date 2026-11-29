@@ -7,7 +7,7 @@ import { boardingPassHtml, mountBoardingPassProfile } from './rd-hike-ticket.js'
 import { state } from '../state.js';
 import { haptic, openLink, parseLinks } from '../utils.js';
 import { log } from '../api.js';
-import { isUpcomingHike, moscowDateKey } from '../hike-timing.js';
+import { isInactiveHike, isUpcomingHike, moscowDateKey } from '../hike-timing.js';
 import { capacityFor, isPostponed, fetchGoingFromServer, showBottomSheet, snapshotHikeMap, hikeTrackPoints, nextTeaser, isWaitlisted, toggleTeaserNotify } from './calendar.js';
 import { renderPriv } from './privileges.js';
 import { isV2 } from '../redesign.js';
@@ -81,7 +81,7 @@ function buildStories() {
     (state.updates || []).filter(u => recent(u.date)).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 2)
         .forEach(u => out.push({ key: 'u:' + u.date + ':' + String(u.update).slice(0, 24), kind: 'news', label: storyLabel(u.update), text: u.update, date: u.date }));
     // последний прошедший хайк: письмо и отчёт
-    const past = (state.hikesWithTitle || []).filter(h => h.date < today && !yes(h.city) && !yes(h.cancelled)).sort((a, b) => b.date.localeCompare(a.date))[0];
+    const past = (state.hikesWithTitle || []).filter(h => h.date < today && !yes(h.city) && !isInactiveHike(h)).sort((a, b) => b.date.localeCompare(a.date))[0];
     if (past && /^https?:\/\//.test(String(past.letter_link || ''))) out.push({ key: 'l:' + past.date, kind: 'letter', label: 'письмо Макса', link: past.letter_link, date: past.date });
     if (past && /^https?:\/\//.test(String(past.report_link || ''))) out.push({ key: 'r:' + past.date, kind: 'report', label: 'отчёт: ' + String(past.title).replace(/^хайк (на|по|в)\s+/i, ''), link: past.report_link, date: past.date });
     const sums = [...(state.mastermindSummaries || [])].filter(s => s && s.link).sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -179,7 +179,7 @@ function heroHtml(ev) {
 function otherBookings(ev) {
     const t = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
     return (state.hikesWithTitle || []).map((h, i) => ({ h, i }))
-        .filter(({ h, i }) => i !== ev.index && state.hikeBookingStatus?.[i] === true && h.date >= t && !yes(h.cancelled))
+        .filter(({ h, i }) => i !== ev.index && state.hikeBookingStatus?.[i] === true && h.date >= t && !isInactiveHike(h))
         .sort((a, b) => a.h.date.localeCompare(b.h.date));
 }
 function ticketHtml(ev) {

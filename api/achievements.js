@@ -1,5 +1,6 @@
 const { latestCardPurchase } = require('../lib/card-payment');
 const crypto = require('crypto');
+const { isInactiveHike, isClubHike } = require('../lib/hike-completion');
 const { grantHikeBadges } = require('../lib/hike-badges');
 const { noShows } = require('../lib/no-shows');
 const { verifyInitData, isAdminUser } = require('./tg-auth');
@@ -167,6 +168,10 @@ function createHandler(deps = {}) {
         if (!response.ok) throw fail(502, 'не удалось загрузить данные клуба');
         return { value: await response.json(), revision: response.headers.get('etag') };
     }
+    async function assertActiveHike(token, day, required = false) {
+        const { value } = await read(`hikes/${day}`, token);
+        if (isInactiveHike(value) || (required && !isClubHike(value))) throw fail(409, 'хайк отменён или перенесён');
+    }
     async function people(token, hikeDate = '') {
         const [profiles, members, roster, attendance, appUsers] = await Promise.all([
             read('userProfiles', token), read('members', token),
@@ -218,9 +223,7 @@ function createHandler(deps = {}) {
         if (member?.user_id) return { hikes: Number(member.hikes_count) || 0, member: true };
         const [regs, hikes] = await Promise.all([read(`userRegistrations/${userId}`, token), read('hikes', token)]);
         const today = moscowToday();
-        const yes = v => v === true || String(v).toLowerCase() === 'yes';
-        const count = Object.entries(regs.value || {}).filter(([d, on]) => on === true && d < today && hikes.value?.[d]
-            && !yes(hikes.value[d].city) && !yes(hikes.value[d].book_club) && !yes(hikes.value[d].cancelled)).length;
+        const count = Object.entries(regs.value || {}).filter(([d, on]) => on === true && d < today && isClubHike(hikes.value?.[d])).length;
         return { hikes: count, member: false };
     }
     // «клуб» для процентов редкости: кто хоть раз ходил с нами (остался в записи на прошедший хайк) + владельцы карты.
@@ -228,11 +231,10 @@ function createHandler(deps = {}) {
     async function clubMembers(token, snapshot) {
         const [parts, hikes, members, skip] = await Promise.all([read('hikeParticipants', token), read('hikes', token), read('members', token), noShows(token)]);
         const today = moscowToday();
-        const yes = v => v === true || String(v).toLowerCase() === 'yes';
         const ids = new Set();
         for (const [d, list] of Object.entries(parts.value || {})) {
             const h = hikes.value?.[d];
-            if (!h || d >= today || !String(h.title || '').trim() || yes(h.city) || yes(h.book_club) || yes(h.cancelled)) continue;
+            if (d >= today || !isClubHike(h)) continue;
             Object.keys(list || {}).forEach(id => { if (!skip.has(d + '|' + id)) ids.add(id); });
         }
         Object.entries(members.value || {}).forEach(([id, m]) => { if (m?.user_id) ids.add(id); });
@@ -496,14 +498,19 @@ function createHandler(deps = {}) {
                     notified: Object.keys(a.grants || {}).filter(id => n[id]?.[a.id]).length }));
                 return res.status(200).json({ achievements: achievements.sort((a, b) => b.createdAt - a.createdAt), people: list });
             }
-            if (body.action === 'roster') return res.status(200).json({ people: await people(token, hikeDate), hikeDate });
+            if (body.action === 'roster') {
+                if (hikeDate) await assertActiveHike(token, hikeDate);
+                return res.status(200).json({ people: await people(token, hikeDate), hikeDate });
+            }
             const current = await read(`clubAchievements/${body.id}`, token);
             const old = current.value;
             if (body.action === 'get') {
                 if (!old) throw fail(404, 'ачивка не найдена');
                 return res.status(200).json({ achievement: publicRecord(old), revision: current.revision });
             }
+            const awardHikeDate = body.action === 'save' && body.awardHikeDate ? date(body.awardHikeDate) : '';
             const hash = crypto.createHash('sha256').update(JSON.stringify({ action: body.action, draft, medal,
+                ...(awardHikeDate ? { awardHikeDate } : {}),
                 ...(repeatAwardIds ? { repeatAwardIds: [...repeatAwardIds] } : {}) })).digest('hex');
             // A retry after a lost response returns the same durable batch, not another award.
             if (old?.lastWrite?.id === body.requestId) {
@@ -511,6 +518,9 @@ function createHandler(deps = {}) {
                 return res.status(200).json({ achievement: publicRecord(old), replayed: true });
             }
             if (body.revision !== current.revision) throw fail(409, 'ачивка уже изменена — обнови её перед сохранением');
+            const linkedHikeDate = draft ? draft.hikeDate : old?.hikeDate;
+            if (awardHikeDate) await assertActiveHike(token, awardHikeDate, true);
+            if (linkedHikeDate && linkedHikeDate !== awardHikeDate) await assertActiveHike(token, linkedHikeDate);
             const now = Date.now();
             let record;
             if (body.action === 'set_medal') {
