@@ -2,6 +2,7 @@
 // Без кэша главная ждала Firebase: SDK с серверов Google + соединение с базой в Европе –
 // из Крыма без VPN это 10+ секунд. Этот ответ отдаёт CDN Vercel (тот же домен, что и само
 // приложение), поэтому главная рисуется сразу; Firebase подключается в фоне и обновляет данные.
+const { isInactiveHike } = require('../lib/hike-completion');
 const DB = 'https://hiking-club-app-b6c7c-default-rtdb.europe-west1.firebasedatabase.app';
 
 // обложка прошедшего хайка (админка → hikePhotos/<дата>): /api/hikes?photo=2026-11-01&v=<версия>
@@ -37,6 +38,7 @@ async function openBooking(date, token) {
         get(`booking_open_text/${date}`), get(`booking_open_button/${date}`),
     ]);
     const hike = hikeData || {};
+    if (isInactiveHike(hike)) return { date, skipped: 'неактивная дата' };
     const list = waitlist || {};
     // замок: создаём booking_open_sent/<дата>, только если его ещё нет
     const lockUrl = `${DB}/booking_open_sent/${date}.json`;

@@ -25,6 +25,7 @@ const fixture = `
     const passCodeFor = () => '';
     const capacityFor = () => 10;
     const isPostponed = () => undefined;
+    const isInactiveHike = hike => hike.cancelled === true || isPostponed(hike);
     const hikingBoxEnabled = () => false;
 `;
 

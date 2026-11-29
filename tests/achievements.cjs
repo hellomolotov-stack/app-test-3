@@ -9,6 +9,7 @@ const versions = {};
 let calls = 0, writes = 0, failNextWrite = false;
 const profiles = { '101': { name: 'Анна', username: 'anna' }, '102': { name: 'Илья <script>', username: 'ilya' } };
 const members = { '101': { user_id: '101', first_name: 'Аня' }, '103': { user_id: '103', first_name: 'Максим', last_name: 'Молотов' } };
+let hike = { title: 'хайк' };
 const participants = { '104': { name: 'Гость без профиля', timestamp: 1 }, '101': { name: 'Анна', timestamp: 2 } };
 const copy = value => JSON.parse(JSON.stringify(value));
 const etag = id => versions[id] ? `version_${versions[id]}` : 'null_etag';
@@ -18,6 +19,7 @@ const handler = createHandler({ getAccessToken: async () => 'test-db-token', fet
     const path = String(url).split('.app/')[1]?.replace(/\.json$/, '');
     if (path === 'userProfiles') return Response.json(profiles);
     if (path === 'members') return Response.json(members);
+    if (path?.startsWith('hikes/')) return Response.json(hike);
     if (path === 'hikeParticipants/2026-10-25') return Response.json(participants);
     if (path === 'clubAchievements') return Response.json(records);
     if (path?.startsWith('app_users')) return Response.json({ '101': true, '102': true });
@@ -88,6 +90,16 @@ const save = (id = crypto.randomUUID(), value = draft, revision = 'null_etag') =
     ]) assert.equal((await call({ ...invalid, draft: value })).status, 400);
     assert.equal(writes, 0);
     assert.equal((await call(save(undefined, { ...draft, recipients: [{ userId: '999999', name: 'Unknown' }] }))).status, 400);
+
+    for (const status of [{ emoji: '🌧️' }, { cancelled: true }]) {
+        hike = { title: 'хайк', ...status };
+        assert.equal((await call({ action: 'roster', hikeDate: draft.hikeDate, initData: auth })).status, 409);
+        const award = save(undefined, { ...draft, hikeDate: '' });
+        assert.equal((await call({ ...award, awardHikeDate: draft.hikeDate,
+            medal: { imageUrl: '/assets/achievements/spider-v1.webp' } })).status, 409);
+        assert.equal(writes, 0, 'An already-open award editor cannot issue a badge for an inactive hike');
+    }
+    hike = { title: 'хайк' };
 
     const request = save();
     const created = await call(request);

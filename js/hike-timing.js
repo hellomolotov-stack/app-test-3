@@ -1,3 +1,9 @@
+const yes = value => value === true || ['yes', 'true', '1'].includes(String(value).trim().toLowerCase());
+
+// 🌧️ в настройках события означает перенос, даже если название сохранено.
+export const isPostponed = hike => /🌧/.test(hike?.emoji || '');
+export const isInactiveHike = hike => yes(hike?.cancelled) || isPostponed(hike);
+
 export function moscowDateKey(now = new Date()) {
     return new Date(now).toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
 }
@@ -13,7 +19,6 @@ export function hikeTiming(hike, now = new Date()) {
     const startAt = time && Number(time[1]) < 24 && Number(time[2]) < 60
         ? Date.parse(`${date}T${time[1].padStart(2, '0')}:${time[2]}:00+03:00`) : Infinity;
     const fallbackAt = Date.parse(`${date}T20:00:00+03:00`);
-    const yes = value => value === true || ['yes', 'true'].includes(String(value).toLowerCase());
     const clubHike = !yes(hike.city) && !yes(hike.book_club);
     const completedAt = clubHike ? clubHikeCompletedAt(date)
         : Number.isFinite(startAt) ? startAt + 5 * 3600000 : fallbackAt;
@@ -27,9 +32,7 @@ export function hikeTiming(hike, now = new Date()) {
 }
 
 export function isUpcomingHike(hike, now = new Date()) {
-    const yes = value => value === true || ['yes', 'true'].includes(String(value).toLowerCase());
-    return !yes(hike.cancelled) && !yes(hike.city) && !yes(hike.book_club)
-        && !/🌧/.test(hike.emoji || '') && !hikeTiming(hike, now).isClosed;
+    return !isInactiveHike(hike) && !yes(hike.city) && !yes(hike.book_club) && !hikeTiming(hike, now).isClosed;
 }
 
 // Ключ подписки на первый хайк следующего месяца, пока его дата не объявлена.

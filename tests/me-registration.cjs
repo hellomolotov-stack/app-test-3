@@ -53,6 +53,7 @@ async function call(body) {
         [`hikes/${today}`]: { title: 'хайк сегодня' },
         [`hikes/${past}`]: { title: 'прошедший' },
         'hikes/2099-01-01': { title: 'отменён', cancelled: 'yes' },
+        'hikes/2099-01-02': { title: 'перенесён', emoji: '🌧️' },
         'hikes/2099-02-01': { title: 'пицца', city: 'yes' },
     };
 
@@ -81,6 +82,7 @@ async function call(body) {
     r = await call({ initData: initData(guest), action: 'register', date: future });
     assert.equal(r.status, 403);
     assert.equal(r.payload.code, 'CARD_REQUIRED');
+    assert.equal((await call({ initData: initData(owner), action: 'register', date: '2099-01-02' })).payload.code, 'CANCELLED');
     assert.equal(patches.length, 0, 'Refusal writes nothing');
     assert.equal((await call({ initData: initData(guest), action: 'register', date: '2099-02-01' })).status, 200);
 

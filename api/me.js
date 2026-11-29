@@ -3,6 +3,7 @@
 // (Google, Европа) занимает 3–6 с, у каждого пятого 10+ с. Сервер Vercel ходит в базу
 // за доли секунды, поэтому главная узнаёт «карта есть / нет» почти сразу.
 // Firebase в приложении остаётся – для живых обновлений и как запасной путь, если тут ошибка.
+const { isInactiveHike } = require('../lib/hike-completion');
 const { verifyInitData } = require('./tg-auth');
 const { getAccessToken } = require('./club-content');
 const { hikeCount } = require('../lib/hike-count');
@@ -83,7 +84,7 @@ async function registration(action, user, date, res) {
         let patch;
         if (action === 'register') {
             if (!hike || !String(hike.title || '').trim()) return res.status(404).json({ error: 'no such event', code: 'NO_EVENT' });
-            if (yes(hike.cancelled)) return res.status(409).json({ error: 'event cancelled', code: 'CANCELLED' });
+            if (isInactiveHike(hike)) return res.status(409).json({ error: 'event cancelled', code: 'CANCELLED' });
             if (date < moscowToday()) return res.status(409).json({ error: 'registration closed', code: 'REGISTRATION_CLOSED' });
             if (!isMember && !yes(hike.city) && !yes(hike.book_club)) return res.status(403).json({ error: 'card required', code: 'CARD_REQUIRED' });
             patch = {
