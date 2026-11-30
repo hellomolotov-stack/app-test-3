@@ -604,6 +604,20 @@ function handleDeepLink(startParam) {
                 isReady: () => loaderGone() && !document.documentElement.classList.contains('sheet-lock'),
             });
             break;
+        case 'survey': {
+            window._keepTarget = null;
+            let navigatedFromAchievements = false;
+            startHofLinkScroll({
+                getTarget: () => document.querySelector('#surveyHost #svBanner'),
+                getTopOffset: getCurrentTopOffset,
+                ready: import('./ui/achievements-popup.js').then(async m => {
+                    navigatedFromAchievements = (await m.afterNewAchievements()) === 'handled';
+                }),
+                isReady: () => !navigatedFromAchievements && loaderGone() && !document.documentElement.classList.contains('sheet-lock'),
+                glow: '',
+            });
+            break;
+        }
         case 'card_offer':
             // из рассылки «новичкам после хайка»: сразу шторка карты со спецпредложением
             log('открыл спецпредложение карты', true, state.user);
@@ -844,7 +858,7 @@ async function loadAppData() {
         const linkStartedAt = Date.now();
         const ensureDeepLink = () => {
             if (deepLinkHandled || !startParam || !firstRenderDone) return;
-            const early = startParam === 'next_hike' || (EARLY_LINK.test(startParam) && (statusKnown || Date.now() - linkStartedAt > 4000));
+            const early = startParam === 'next_hike' || startParam === 'survey' || (EARLY_LINK.test(startParam) && (statusKnown || Date.now() - linkStartedAt > 4000));
             if (!firebaseReady && !early) return;
             deepLinkHandled = true;
             handleDeepLink(startParam);
