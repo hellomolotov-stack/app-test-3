@@ -38,7 +38,7 @@ function thumb(s) {
     if (s.type === 'letter') return '<span class="cst-pic cst-letter"><span data-app-copy="copy_93b2d3447a7fdd7df7ce">✉️</span></span>';
     if (s.type === 'member' && s.image) return `<span class="cst-pic cst-cardthumb"><img src="${esc(imgUrl(s.image))}" alt=""></span>`;
     if (s.thumb) return `<span class="cst-pic cst-plainthumb" style="background:${BG[s.type] || BG.custom}"><img src="${esc(imgUrl(s.thumb))}" alt=""></span>`;
-    if (s.image && s.visual === 'plain') return `<span class="cst-pic cst-plainthumb" style="background:${BG[s.type] || BG.custom}"><img src="${esc(imgUrl(s.image))}" alt=""></span>`;
+    if (s.image && ['plain', 'survey'].includes(s.visual)) return `<span class="cst-pic cst-plainthumb" style="background:${BG[s.type] || BG.custom}"><img src="${esc(imgUrl(s.image))}" alt=""></span>`;
     if (s.image && s.type !== 'app') return `<span class="cst-pic" style="background-image:url('${esc(imgUrl(s.image))}')${s.type === 'badges' ? ';background-size:82%;background-color:#16222e' : ''}"></span>`;
     return `<span class="cst-pic cst-emoji" style="background:${BG[s.type] || BG.custom}">${EMOJI[s.type] || '⛰️'}</span>`;
 }
@@ -103,7 +103,7 @@ function visual(s) {
     const img = imgUrl(s.image);
     if (s.type === 'member' && img) return `<div class="csv-stage"><div class="csv-card-halo"></div><img class="csv-cardimg" src="${esc(img)}" alt=""></div>`;
     if (s.type === 'badges' && img) return `<div class="csv-stage"><div class="csv-halo"></div><img class="csv-badge" src="${esc(img)}" alt=""></div>`;
-    if (s.visual === 'plain' && img) return `<div class="csv-stage"><div class="csv-halo"></div><img class="csv-badge csv-wide" src="${esc(img)}" alt=""></div>`;
+    if (['plain', 'survey'].includes(s.visual) && img) return `<div class="csv-stage"><div class="csv-halo"></div><img class="csv-badge csv-wide" src="${esc(img)}" alt=""></div>`;
     if (s.type === 'app' && img) return `<div class="csv-stage"><div class="csv-phone"><img src="${esc(img)}" alt=""></div></div>`;
     if (s.type === 'summary') return `<div class="csv-stage"><div class="csv-plaud-halo"></div><img class="csv-plaud" src="assets/plaud-v2.webp" alt=""></div>`;
     if (s.type === 'letter') return '<div class="csv-stage"><div class="csv-letter-halo"></div><span class="csv-envelope" aria-hidden="true">✉️</span></div>';
@@ -121,6 +121,10 @@ function ago(ts) {
 async function runAction(action, title = '') {
     const a = String(action || '');
     if (a.startsWith('letter:https://t.me/')) return openLetterLink(a.slice(7), title, state.userCard?.status !== 'active');
+    if (a === 'url:https://t.me/yaltahiking_bot?startapp=survey') {
+        const { scrollToSurveyBanner } = await import('../main.js');
+        return scrollToSurveyBanner();
+    }
     if (a.startsWith('url:')) return openLink(a.slice(4), 'сторис', state.userCard?.status !== 'active');
     if (a.startsWith('mm:')) { const m = await import('./mm-reader.js'); return m.openMmReader(a.slice(3)); }
     if (a === 'gift') return openCardSheet({ source: 'сторис', gift: true });
@@ -177,6 +181,7 @@ export function openStories(list, start = 0, onClose = null, { preview = false }
         const s = list[i];
         const button = actionButton(s);
         bars.forEach((b, k) => { b.style.width = k < i ? '100%' : '0%'; });
+        body.classList.toggle('csv-survey', s.visual === 'survey');
         body.innerHTML = `
             <div class="csv-bg" style="background:${BG[s.type] || BG.custom}"></div>
             ${visual(s)}
