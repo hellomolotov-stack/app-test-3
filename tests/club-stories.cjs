@@ -21,6 +21,7 @@ assert.equal(latestLetterStory({ [date]: { letter_link: 'https://t.me/yaltahikin
 
 const db = { hikes, clubStories: {}, pending_payments: {}, mmNotes: {}, hikeBadges: {}, clubAchievements: {} };
 const originalFetch = global.fetch;
+const originalVercelEnv = process.env.VERCEL_ENV;
 global.fetch = async (url, opts = {}) => {
     assert.equal(opts.headers.Authorization, 'Bearer test-token');
     const parts = new URL(url).pathname.replace(/^\//, '').replace(/\.json$/, '').split('/');
@@ -45,12 +46,25 @@ global.fetch = async (url, opts = {}) => {
     db.hikeBadges[date] = { done: { at: now, people: [{ userId: '101' }] } };
     db.clubAchievements.rain = { title: 'промок, но дошёл', medal: { imageUrl: '/assets/achievements/badges/rain.png' },
         grants: { '101': { date, issuedAt: now } } };
+    process.env.VERCEL_ENV = 'preview';
     assert.equal(await autoScan('test-token'), 1);
+    assert.equal(db.clubStories.st_club_survey, undefined);
+    process.env.VERCEL_ENV = 'production';
+    assert.equal(await autoScan('test-token'), 1);
+    const survey = db.clubStories.st_club_survey;
+    assert.equal(survey.status, 'published');
+    assert.equal(survey.visual, 'survey');
+    assert.equal(survey.tag, 'опрос');
+    assert.equal(survey.title, 'что тебе важно\nв клубе?');
+    assert.equal(survey.image, 'assets/survey-badge.webp');
+    assert.equal(survey.button.action, 'url:https://t.me/yaltahiking_bot?startapp=survey');
+    survey.status = 'hidden';
     assert.equal(db.clubStories[`auto_badges_${date}`], undefined);
     assert.equal(db.clubStories[expected.id].status, 'published');
     db.clubStories[expected.id].views = { reader: now };
     assert.equal(await autoScan('test-token'), 0, 'Do not duplicate a letter or overwrite its views');
     assert.equal(db.clubStories[expected.id].views.reader, now);
+    assert.equal(db.clubStories.st_club_survey.status, 'hidden');
     db.clubStories[expected.id].status = 'hidden';
     assert.equal(await autoScan('test-token'), 0, 'Do not republish a hidden letter');
     db.clubStories.old_member = { id: 'old_member', type: 'member', status: 'published', title: 'Новый участник', image: '/assets/card.png', button: { label: 'записаться на хайк', action: 'hike' } };
@@ -81,4 +95,8 @@ global.fetch = async (url, opts = {}) => {
     await autoScan('test-token');
     assert.equal(db.clubStories.auto_card_101.status, 'hidden');
     console.log('Club stories: latest letter, safe actions, publication and idempotency: PASS');
-})().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => { global.fetch = originalFetch; });
+})().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => {
+    global.fetch = originalFetch;
+    if (originalVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = originalVercelEnv;
+});

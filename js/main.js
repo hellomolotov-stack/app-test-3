@@ -495,6 +495,20 @@ function waitForHikes(ready, ms) {
     });
 }
 
+export function scrollToSurveyBanner() {
+    window._keepTarget = null;
+    let navigatedFromAchievements = false;
+    startHofLinkScroll({
+        getTarget: () => document.querySelector('#surveyHost #svBanner'),
+        getTopOffset: getCurrentTopOffset,
+        ready: import('./ui/achievements-popup.js').then(async m => {
+            navigatedFromAchievements = (await m.afterNewAchievements()) === 'handled';
+        }),
+        isReady: () => !navigatedFromAchievements && loaderGone() && !document.documentElement.classList.contains('sheet-lock'),
+        glow: '',
+    });
+}
+
 function handleDeepLink(startParam) {
     if (!startParam) return;
     if (startParam === 'admission' && isAdmissionPilot()) {
@@ -604,20 +618,9 @@ function handleDeepLink(startParam) {
                 isReady: () => loaderGone() && !document.documentElement.classList.contains('sheet-lock'),
             });
             break;
-        case 'survey': {
-            window._keepTarget = null;
-            let navigatedFromAchievements = false;
-            startHofLinkScroll({
-                getTarget: () => document.querySelector('#surveyHost #svBanner'),
-                getTopOffset: getCurrentTopOffset,
-                ready: import('./ui/achievements-popup.js').then(async m => {
-                    navigatedFromAchievements = (await m.afterNewAchievements()) === 'handled';
-                }),
-                isReady: () => !navigatedFromAchievements && loaderGone() && !document.documentElement.classList.contains('sheet-lock'),
-                glow: '',
-            });
+        case 'survey':
+            scrollToSurveyBanner();
             break;
-        }
         case 'card_offer':
             // из рассылки «новичкам после хайка»: сразу шторка карты со спецпредложением
             log('открыл спецпредложение карты', true, state.user);
