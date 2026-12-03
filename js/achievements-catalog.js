@@ -18,6 +18,7 @@ export const ACHIEVEMENT_CATALOG = [
     { id: "mastermind-request", title: "запрос на мастермайнде", rarity: 'common', tier: 'common', description: "вынес свой вопрос на вершину и услышал десять взглядов" },
     { id: "plus-one", title: "привёл своего +1", rarity: 'legendary', tier: 'rare', description: "позвал друга в клуб – вас стало на одного больше" },
     { id: "gift-card", title: "подарил карту другу", rarity: 'legendary', tier: 'rare', description: "подарил кому-то целый сезон в горах" },
+    { id: "survey-perspective", title: "поделился взглядом", rarity: 'legendary', tier: 'rare', description: "прошёл опрос в приложении и помог клубу лучше понять своих участников" },
     { id: "honest-review", title: "искренний отзыв", rarity: 'common', tier: 'common', description: "рассказал честно, как это было – так клуб становится лучше" },
     { id: "story", title: "показал горы в сторис", rarity: 'common', tier: 'common', description: "поделился маршрутом – пусть все видят, где мы были" },
     { id: "after-hike-drinks", title: "первый бухайкинг", rarity: 'common', tier: 'common', description: "после вершины – за стол: лучшие разговоры случаются именно тут" },
@@ -72,7 +73,7 @@ export const ACHIEVEMENT_CATEGORIES = [
     { key: 'hikes', title: 'хайки с клубом', hint: '5, 10, 20, 30 и 50 хайков с клубом и год с клубом',
         ids: id => id.startsWith('hikes-') || id === 'one-year' },
     { key: 'first', title: 'первые шаги', hint: 'первый хайк, карта интеллигента, +1, отзыв, бухайкинг и встречи в городе',
-        ids: id => ['welcome', 'first-hike', 'card-owner', 'profile', 'mastermind-request', 'idea-to-reality', 'plus-one', 'gift-card', 'honest-review', 'story',
+        ids: id => ['welcome', 'first-hike', 'card-owner', 'profile', 'mastermind-request', 'idea-to-reality', 'plus-one', 'gift-card', 'honest-review', 'survey-perspective', 'story',
             'after-hike-drinks', 'first-city-event', 'hiking-box'].includes(id) },
 ];
 // значки вне каталога (шуточные, особые) идут в «моменты на хайке»; отдельный раздел остался на случай пустого id
