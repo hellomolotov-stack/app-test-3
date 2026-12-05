@@ -42,7 +42,10 @@ export function mountHikeIntent(container, date, previous) {
     poll.dataset.date = date;
     poll.innerHTML = `
         <summary class="hike-intent-question">
-            <span>чего тебе хочется от этого хайка?<small class="hike-intent-answer" hidden></small></span>
+            <span class="hike-intent-label">
+                <span class="ask-bar-spark" aria-hidden="true">✦</span>
+                <span>чего тебе хочется от этого хайка?<small class="hike-intent-answer" hidden></small></span>
+            </span>
         </summary>
         <div class="hike-intent-options" role="group" aria-label="выбери один ответ"></div>
         <p class="hike-intent-message" role="status" hidden></p>`;

@@ -3453,7 +3453,15 @@ function updateFloatingSheetButtons() {
                 : '⏳ места закончились';
         }
         chipRow.appendChild(chip);
-        container.insertBefore(chipRow, container.firstChild);
+        const boxRow = container.querySelector('.box-plate-row');
+        if (boxRow) {
+            const plates = document.createElement('div');
+            plates.className = 'hike-sheet-plates';
+            boxRow.before(plates);
+            plates.append(chipRow, boxRow);
+        } else {
+            container.prepend(chipRow);
+        }
     }
 
     if (!isCity && !isBookClub && canAnswerHikeIntent(state.user)) {
