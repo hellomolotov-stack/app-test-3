@@ -8314,18 +8314,17 @@ html.sheet-lock, html.sheet-lock body { overscroll-behavior: none; }
 
 /* слайдер записи и подпись про карту – стеклянная панель только у гостей (без карты): обтекает содержимое, отступы со всех сторон одинаковые;
    у владельцев карты – просто слайдер */
-.floating-sheet-buttons:has(.sw-card-note) {
+.floating-sheet-buttons.is-hike-registration {
     bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); left: 0; right: 0; width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; box-sizing: border-box;
     flex-direction: column; flex-wrap: nowrap; padding: 12px; gap: 6px; border-radius: 36px; border: 1px solid rgba(255, 255, 255, .14);
     background: rgba(20, 26, 34, .96); box-shadow: 0 -6px 30px rgba(0, 0, 0, .45);
     -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
     pointer-events: auto;
 }
-.floating-sheet-buttons:has(.sw-card-note) .swipe-track { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-.floating-sheet-buttons:has(.sw-card-note) .sw-card-note { margin: 0 auto; padding: 4px 8px 2px; width: auto; border: 0; }
-/* Счётчик и баннер перекуса идут друг за другом над панелью свайпа. */
-.hike-sheet-plates { display: grid; gap: 8px; width: 100%; }
-.floating-sheet-buttons:has(.swipe-track) > :is(.box-plate-row, .hike-sheet-plates) { position: absolute; left: 50%; transform: translateX(-50%); width: 100%; min-width: min(330px, calc(100vw - 32px)); bottom: 100%; margin-bottom: 8px; }
+.floating-sheet-buttons.is-hike-registration .swipe-track { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.floating-sheet-buttons.is-hike-registration .sw-card-note { margin: 0 auto; padding: 4px 8px 2px; width: auto; border: 0; }
+/* Баннер перекуса расположен отдельно над панелью записи. */
+.floating-sheet-buttons:has(.swipe-track) > .box-plate-row { position: absolute; left: 50%; transform: translateX(-50%); width: 100%; min-width: min(330px, calc(100vw - 32px)); bottom: 100%; margin-bottom: 8px; }
 .floating-sheet-buttons:has(.swipe-track) .box-plate-row .letter-plate { width: 100%; max-width: none; margin: 0; }
 .floating-sheet-buttons:has(.swipe-track) .box-plate-row .letter-plate { background: #24201a !important; -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); box-shadow: 0 8px 26px rgba(0, 0, 0, .45); }
 /* дыхание по Виму Хофу (js/ui/hof.js) */
