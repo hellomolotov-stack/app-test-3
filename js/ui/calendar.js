@@ -1288,7 +1288,7 @@ function withSpur(track, cfg) {
 
 function getHikeTrack(hike) {
     let track = getHikeTrackRaw(hike);
-    if (track && hike.date === '2026-11-29') {
+    if (track && hike.route_id === 'tropa-pallasa') {
         return { ...track, ...BAYDARSKAYA_TERRAIN, followTerrainOnArrival: true };
     }
     if (track?.replacedTrack) return track;
