@@ -8323,8 +8323,9 @@ html.sheet-lock, html.sheet-lock body { overscroll-behavior: none; }
 }
 .floating-sheet-buttons:has(.sw-card-note) .swipe-track { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 .floating-sheet-buttons:has(.sw-card-note) .sw-card-note { margin: 0 auto; padding: 4px 8px 2px; width: auto; border: 0; }
-/* плашка хайкинг бокса – отдельно над панелью слайдера, со своим плотным фоном */
-.floating-sheet-buttons:has(.swipe-track) .box-plate-row { position: absolute; left: 50%; transform: translateX(-50%); width: 100%; min-width: min(330px, calc(100vw - 32px)); bottom: 100%; margin-bottom: 8px; }
+/* Счётчик и баннер перекуса идут друг за другом над панелью свайпа. */
+.hike-sheet-plates { display: grid; gap: 8px; width: 100%; }
+.floating-sheet-buttons:has(.swipe-track) > :is(.box-plate-row, .hike-sheet-plates) { position: absolute; left: 50%; transform: translateX(-50%); width: 100%; min-width: min(330px, calc(100vw - 32px)); bottom: 100%; margin-bottom: 8px; }
 .floating-sheet-buttons:has(.swipe-track) .box-plate-row .letter-plate { width: 100%; max-width: none; margin: 0; }
 .floating-sheet-buttons:has(.swipe-track) .box-plate-row .letter-plate { background: #24201a !important; -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); box-shadow: 0 8px 26px rgba(0, 0, 0, .45); }
 /* дыхание по Виму Хофу (js/ui/hof.js) */
@@ -8999,6 +9000,7 @@ button.rd-pass-meeting { cursor: pointer; }
     list-style: none;
     cursor: pointer;
 }
+.hike-intent-label { display: flex; align-items: baseline; gap: 6px; }
 .hike-intent-question::-webkit-details-marker { display: none; }
 .hike-intent-question::after {
     content: "";
