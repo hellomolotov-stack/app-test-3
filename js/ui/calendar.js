@@ -3129,7 +3129,7 @@ function updateFloatingSheetButtons() {
 
     const hikeIntent = container.querySelector('.hike-intent');
     container.innerHTML = '';
-    container.classList.remove('has-plates');
+    container.classList.remove('has-plates', 'is-hike-registration');
     // анонс без записи: вместо записи – «сообщить об открытии записи» (лист ожидания)
     if (!isInactive && bookingNotOpen(hike.date)) {
         const on = isWaitlisted(hike.date);
@@ -3437,13 +3437,13 @@ function updateFloatingSheetButtons() {
 
     // «уже идут N» показываем от 5 записавшихся: 1–4 человека выглядят как «никто не идёт»
     // владельцам карты показываем только «уже записано N», пока они сами не записались
-    if (!isSoldOut && !hasInvite && bookedCount >= 5 && (!hasCard || (!isBooked && available > 3))) {
+    if (!isSoldOut && !hasInvite && bookedCount >= 5 && (!hasCard || !isBooked)) {
         const spotsLeft = available;
         const chipRow = document.createElement('div');
         chipRow.style.cssText = 'flex-basis: 100%; display: flex; justify-content: center; pointer-events: none;';
         const chip = document.createElement('div');
         chip.className = 'spots-counter-chip';
-        if (spotsLeft > 3) {
+        if (hasCard || spotsLeft > 3) {
             const w = bookedCount === 1 ? 'человек' : bookedCount < 5 ? 'человека' : 'человек';
             chip.innerHTML = `⛰️ уже записано <strong>${bookedCount}</strong> ${w}`;
         } else {
@@ -3453,15 +3453,7 @@ function updateFloatingSheetButtons() {
                 : '⏳ места закончились';
         }
         chipRow.appendChild(chip);
-        const boxRow = container.querySelector('.box-plate-row');
-        if (boxRow) {
-            const plates = document.createElement('div');
-            plates.className = 'hike-sheet-plates';
-            boxRow.before(plates);
-            plates.append(chipRow, boxRow);
-        } else {
-            container.prepend(chipRow);
-        }
+        container.prepend(chipRow);
     }
 
     if (!isCity && !isBookClub && canAnswerHikeIntent(state.user)) {
@@ -3469,6 +3461,7 @@ function updateFloatingSheetButtons() {
     }
     const swipeControl = renderSwipeControl({ isBooked, isGuest, hike, accentColor });
     if (swipeControl) {
+        if (!isBooked && !isCity && !isBookClub) container.classList.add('is-hike-registration');
         container.appendChild(swipeControl);
         if (!isBooked && isGuest && hike.book_club !== true && !(hike.city === true || hike.city === 'yes') && accentColor === 'var(--yellow)') {
             const n = document.createElement('button');
