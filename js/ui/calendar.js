@@ -1252,7 +1252,7 @@ const ROUTE_TERRAIN_EXAGGERATION = { 'ilyas-kaya': 0.8, 'foros-kant': 1.0 };
 // не облетает полный круг, а покачивается со стороны моря на столько градусов
 const ROUTE_ORBIT_ARC = { 'foros-kant': 100 };
 
-// точки трека [[lat, lon], …] для профиля высот и сторис
+// точки трека [[lat, lon], …] для профиля высот
 export function hikeTrackPoints(hike, { mainSegmentOnly = false } = {}) {
     const t = hike ? getHikeTrackRaw(hike) : null;
     if (t?.coords) return t.coords;
@@ -1303,10 +1303,41 @@ function getHikeTrack(hike) {
     return exaggeration || orbitArc ? { ...track, ...(exaggeration ? { exaggeration } : {}), ...(orbitArc ? { orbitArc } : {}) } : track;
 }
 
+function mapTrackGeometry(track) {
+    const coords = track.coords || track.segments?.flat() || [];
+    const destination = track.dest || track.lake;
+    let line = coords;
+    if (!track.loop && destination) {
+        let nearest = 0;
+        let best = Infinity;
+        for (let i = 0; i < coords.length; i++) {
+            const distance = _hvKm(coords[i][0], coords[i][1], destination[0], destination[1]);
+            if (distance < best) {
+                nearest = i;
+                best = distance;
+            }
+        }
+        line = [destination, ...coords.slice(nearest)];
+    }
+    const segments = Array.isArray(track.segments) && track.segments.length
+        ? track.segments.filter(segment => Array.isArray(segment) && segment.length > 1)
+        : line.length > 1 ? [line] : [];
+    const spurs = Array.isArray(track.spurs) ? track.spurs : [];
+    return { segments, spurs, line, destination };
+}
+
+export function hikeMapTrackGeometry(hike) {
+    const track = hike && getHikeTrack(hike);
+    return track ? mapTrackGeometry(track) : { segments: [], spurs: [] };
+}
+
 function getHikeTrackRaw(hike) {
     // трек, загруженный через админку (GPX), важнее всего; затем маршрут из каталога по route_id
     if (hike.track && Array.isArray(hike.track.coords) && hike.track.coords.length > 1) return hike.track;
     if (hike.route_id) {
+        // Явная замена GPX доступна до загрузки полного каталога.
+        const segments = state.catalogRouteTracks?.[hike.route_id];
+        if (segments?.length) return { loop: true, segments, replacedTrack: true };
         const byId = catalogRouteTrack(findCatalogRoute({ route_id: hike.route_id }));
         if (byId) return byId;
     }
@@ -1763,22 +1794,7 @@ function initHikeMap(el, track, instant = false, standalone = false, { still = f
         try { if (cancelHikeMapOrbit) { cancelHikeMapOrbit(); cancelHikeMapOrbit = null; } } catch (e) {}
         try { if (currentHikeMap) { currentHikeMap.remove(); currentHikeMap = null; } } catch (e) {}
     }
-    const C = track.coords || track.segments?.flat();
-    const DEST = track.dest || track.lake;
-    let line;
-    if (track.loop) {
-        line = C;
-    } else {
-        let ni = 0, best = Infinity;
-        for (let k = 0; k < C.length; k++) {
-            const d = _hvKm(C[k][0], C[k][1], DEST[0], DEST[1]);
-            if (d < best) { best = d; ni = k; }
-        }
-        line = [DEST].concat(C.slice(ni));
-    }
-    const segments = Array.isArray(track.segments) && track.segments.length
-        ? track.segments.filter(segment => Array.isArray(segment) && segment.length > 1)
-        : [line];
+    const { segments, spurs, line, destination } = mapTrackGeometry(track);
     const geojson = {
         type: 'Feature',
         geometry: segments.length === 1
@@ -1884,8 +1900,8 @@ function initHikeMap(el, track, instant = false, standalone = false, { still = f
         });
 
         // заход на вершину и обратно – пунктиром тем же цветом
-        if (Array.isArray(track.spurs) && track.spurs.length) {
-            map.addSource('route-spur', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'MultiLineString', coordinates: track.spurs.map(sp => sp.map(c => [c[1], c[0]])) } } });
+        if (spurs.length) {
+            map.addSource('route-spur', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'MultiLineString', coordinates: spurs.map(sp => sp.map(c => [c[1], c[0]])) } } });
             map.addLayer({
                 id: 'route-spur', type: 'line', source: 'route-spur',
                 paint: { 'line-color': '#D9FD19', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.8, 15, 3.2], 'line-opacity': 0.95, 'line-dasharray': [2, 1.4] },
@@ -1910,7 +1926,7 @@ function initHikeMap(el, track, instant = false, standalone = false, { still = f
         } else {
             const startCoord = line[line.length - 1];
             addDot(startCoord[0], startCoord[1], 5);
-            addDot(DEST[0], DEST[1], 6);
+            addDot(destination[0], destination[1], 6);
         }
         map.addSource('endpoints', { type: 'geojson', data: { type: 'FeatureCollection', features: endpoints } });
         map.addLayer({
@@ -2575,7 +2591,7 @@ export function showBottomSheet(index) {
 
         if (isPast && !isInactive && !isPlaceholder) {
             import('./post-hike-story-banner.js').then(({ completedPhotoHike, openPhotoStoryFor }) => {
-                if (!contentWrapper.isConnected || !completedPhotoHike(hike) || hikeTrackPoints(hike).length < 2) return;
+                if (!contentWrapper.isConnected || !completedPhotoHike(hike) || !hikeMapTrackGeometry(hike).segments.length) return;
                 if (contentWrapper.querySelector('[data-past-photo-story]')) return;
                 const button = document.createElement('button');
                 button.type = 'button';

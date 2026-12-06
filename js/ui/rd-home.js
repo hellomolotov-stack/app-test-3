@@ -8,7 +8,7 @@ import { state } from '../state.js';
 import { haptic, openLink, parseLinks } from '../utils.js';
 import { log } from '../api.js';
 import { isInactiveHike, isUpcomingHike, moscowDateKey } from '../hike-timing.js';
-import { capacityFor, isPostponed, fetchGoingFromServer, showBottomSheet, snapshotHikeMap, hikeTrackPoints, nextTeaser, isWaitlisted, toggleTeaserNotify } from './calendar.js';
+import { capacityFor, isPostponed, fetchGoingFromServer, showBottomSheet, snapshotHikeMap, hikeMapTrackGeometry, nextTeaser, isWaitlisted, toggleTeaserNotify } from './calendar.js';
 import { renderPriv } from './privileges.js';
 import { isV2 } from '../redesign.js';
 import { openCardSheet } from './card-sheet.js';
@@ -272,7 +272,7 @@ export function rdHomeTopHtml({ stories = true, teaser = false, mini = true, her
     const cardImg = owner && state.userCard.cardUrl ? state.userCard.cardUrl : 'assets/card-front.jpg';
     const ev = nextEvent();
     setRdGlow(ev ? eventKind(ev.hike) : 'hike');
-    const storyBanner = hero ? photoBannerHtml(hike => hikeTrackPoints(hike).length >= 2) : '';
+    const storyBanner = hero ? photoBannerHtml(hike => hikeMapTrackGeometry(hike).segments.length > 0) : '';
     return `
         <div class="rd-head">
             <div class="rd-head-text">
