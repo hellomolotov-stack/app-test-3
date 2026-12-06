@@ -58,26 +58,29 @@ function kmLength(pts) {
 const statsCache = new Map();
 
 // Дополнительные цифры не должны задерживать уже готовую карту при сбое сервиса высот.
-export async function trackStats(hike) {
-    const { hikeTrackPoints } = await import('./calendar.js');
-    const all = hikeTrackPoints(hike);
-    if (all.length < 2) return null;
-    const key = JSON.stringify([all, hike.track?.km, hike.track?.gain, hike.track?.peak]);
+export async function trackStats(hike, segments) {
+    if (!segments) {
+        const { hikeTrackPoints } = await import('./calendar.js');
+        segments = [hikeTrackPoints(hike)];
+    }
+    const points = segments.flatMap((segment, index) => segment.map(point => ({ point, index })));
+    if (points.length < 2) return null;
+    const key = JSON.stringify([segments, hike.track?.km, hike.track?.gain, hike.track?.peak]);
     if (statsCache.has(key)) return statsCache.get(key);
     const base = {
         peak: Number.isFinite(hike.track?.peak) ? hike.track.peak : null,
         gain: Number.isFinite(hike.track?.gain) ? hike.track.gain : null,
-        km: Number.isFinite(hike.track?.km) ? hike.track.km : kmLength(all)
+        km: Number.isFinite(hike.track?.km) ? hike.track.km : segments.reduce((km, segment) => km + kmLength(segment), 0)
     };
     if (base.peak !== null && base.gain !== null) return base;
-    const step = Math.max(1, Math.ceil(all.length / 100));
-    const pts = all.filter((_, i) => i % step === 0);
-    if (pts[pts.length - 1] !== all[all.length - 1]) pts.push(all[all.length - 1]);
-    const pick = pts.slice(0, 100);
-    const els = await loadTrackElevations(pick);
+    const count = Math.min(points.length, 100);
+    const sample = Array.from({ length: count }, (_, i) => points[Math.round(i * (points.length - 1) / (count - 1))]);
+    const els = await loadTrackElevations(sample.map(({ point }) => point));
     if (!els) return base;
     let gain = 0;
-    for (let i = 1; i < els.length; i++) if (els[i] > els[i - 1]) gain += els[i] - els[i - 1];
+    for (let i = 1; i < els.length; i++) {
+        if (sample[i].index === sample[i - 1].index && els[i] > els[i - 1]) gain += els[i] - els[i - 1];
+    }
     const stats = { peak: base.peak ?? Math.max(...els), gain: base.gain ?? gain, km: base.km };
     if (statsCache.size >= 8) statsCache.delete(statsCache.keys().next().value);
     statsCache.set(key, stats);

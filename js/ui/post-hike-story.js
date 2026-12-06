@@ -1,6 +1,7 @@
 import { setUiCopy } from './copy-editor.js';
+import { state } from '../state.js';
 import { haptic, tg } from '../utils.js';
-import { hikeTrackPoints } from './calendar.js';
+import { hikeMapTrackGeometry } from './calendar.js';
 import { trackStats, upload } from './story.js';
 
 const width = 1080;
@@ -15,34 +16,54 @@ function loadImage(src) {
     });
 }
 
-function paintTrack(ctx, points) {
-    const radians = Math.PI / 180;
-    const scaleLongitude = Math.cos(points[0][0] * radians);
-    const x = points.map(point => point[1] * scaleLongitude);
-    const y = points.map(point => -point[0]);
-    const minX = Math.min(...x), maxX = Math.max(...x);
-    const minY = Math.min(...y), maxY = Math.max(...y);
+function paintTrack(ctx, { segments, spurs }) {
+    const points = [...segments, ...spurs].flat();
+    const scaleLongitude = Math.cos(points[0][0] * Math.PI / 180);
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [lat, lon] of points) {
+        const x = lon * scaleLongitude;
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, -lat);
+        maxY = Math.max(maxY, -lat);
+    }
     const spread = Math.max(maxX - minX, maxY - minY);
     if (!spread) throw new Error('invalid route');
     const scale = 328 / spread;
-    ctx.beginPath();
-    x.forEach((value, index) => {
-        const px = width / 2 + (value - (minX + maxX) / 2) * scale;
-        const py = 242 + (y[index] - (minY + maxY) / 2) * scale;
-        if (index === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-    });
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+
     ctx.strokeStyle = '#D9FD19';
     ctx.lineJoin = ctx.lineCap = 'round';
     ctx.lineWidth = 8;
-    ctx.stroke();
+    const stroke = lines => {
+        ctx.beginPath();
+        for (const segment of lines) {
+            segment.forEach(([lat, lon], index) => {
+                const x = width / 2 + (lon * scaleLongitude - centerX) * scale;
+                const y = 242 + (-lat - centerY) * scale;
+                if (index === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+        }
+        ctx.stroke();
+    };
+    stroke(segments);
+    if (spurs.length) {
+        ctx.save();
+        ctx.lineCap = 'butt';
+        ctx.setLineDash([16, 11.2]);
+        stroke(spurs);
+        ctx.restore();
+    }
 }
 
 async function renderRoutePhoto(hike, photoPromise) {
-    const points = hikeTrackPoints(hike);
-    if (points.length < 2) throw new Error('missing route');
+    await state.catalogRouteTracksLoading;
+    const geometry = hikeMapTrackGeometry(hike);
+    if (!geometry.segments.length) throw new Error('missing route');
     const [photo, logo, stats] = await Promise.all([
-        photoPromise, loadImage('/assets/logo-hiking.png'), trackStats(hike).catch(() => null)
+        photoPromise, loadImage('/assets/logo-hiking.png'), trackStats(hike, geometry.segments).catch(() => null)
     ]);
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -64,7 +85,7 @@ async function renderRoutePhoto(hike, photoPromise) {
     shade.addColorStop(1, '#0d120f00');
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, width, height * .49);
-    paintTrack(ctx, points);
+    paintTrack(ctx, geometry);
     const mark = document.createElement('canvas');
     mark.width = 244;
     mark.height = Math.round(244 * logo.height / logo.width);
@@ -102,20 +123,23 @@ async function renderPhoto(file, hike) {
 
 const examples = new WeakMap();
 
-export function photoStoryExample(hike) {
-    let example = examples.get(hike);
-    if (!example) {
+export async function photoStoryExample(hike) {
+    await state.catalogRouteTracksLoading;
+    const catalog = state.intelligentsiaRoutes;
+    let entry = examples.get(hike);
+    if (!entry || entry.catalog !== catalog) {
         const photo = import('./rd-home.js').then(({ heroPhotoFor }) => {
             const cover = heroPhotoFor(hike.title, { matchedOnly: true });
             return cover ? loadImage(`/assets/teaser/${cover}.webp`) : null;
         }).catch(() => null);
-        example = renderRoutePhoto(hike, photo).catch(error => {
-            examples.delete(hike);
+        const example = renderRoutePhoto(hike, photo).catch(error => {
+            if (examples.get(hike) === entry) examples.delete(hike);
             throw error;
         });
-        examples.set(hike, example);
+        entry = { catalog, example };
+        examples.set(hike, entry);
     }
-    return example;
+    return entry.example;
 }
 
 export function openPhotoStory(hike, initialFile) {
