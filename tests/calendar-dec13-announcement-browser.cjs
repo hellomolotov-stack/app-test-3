@@ -1,0 +1,98 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { build } = require('esbuild');
+const { chromium } = require('./_playwright.cjs');
+
+const root = path.resolve(__dirname, '..');
+const date = '2026-12-13';
+(async () => {
+    const { outputFiles } = await build({
+        bundle: true, write: false, format: 'iife',
+        plugins: [{ name: 'test-registration', setup(b) {
+            b.onLoad({ filter: /\/js\/config\.js$/ }, args => ({
+                contents: fs.readFileSync(args.path, 'utf8').replace("REGISTRATION_API_URL = ''",
+                    "REGISTRATION_API_URL = 'https://announce-test.local/registration'"),
+            }));
+        } }],
+        stdin: { resolveDir: root, contents: `
+            import { state } from './js/state.js';
+            import { renderCalFlow } from './js/ui/cal-flow.js';
+            import { renderCalendar } from './js/ui/calendar.js';
+            import { DECEMBER_ANNOUNCEMENT_DATE as date } from './js/ui/calendar-announcement.js';
+            state.user = { id: 123 };
+            state.userCard = { status: 'inactive' };
+            window.renderFixture = (entry, viaApp = false) => {
+                const previous = { date: '2026-12-06', title: 'прошедший хайк' };
+                state.hikesList = entry ? [previous, { date, ...entry }] : [previous];
+                state.hikesData = Object.fromEntries(state.hikesList.map(h => [h.date, h]));
+                state.hikesWithTitle = state.hikesList.filter(h => h.title);
+                const element = document.getElementById('calendar');
+                if (viaApp) renderCalendar(element);
+                else renderCalFlow(element);
+                return Object.hasOwn(state.hikesData, date);
+            };
+        ` },
+    });
+    const browser = await chromium.launch(process.env.CHROMIUM_EXECUTABLE
+        ? { executablePath: process.env.CHROMIUM_EXECUTABLE, headless: true }
+        : { channel: 'chrome', headless: true });
+    try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true });
+        const errors = [], requests = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.route('**/*', async route => {
+            const req = route.request(), url = new URL(req.url());
+            if (url.pathname === '/') return route.fulfill({ contentType: 'text/html',
+                body: '<html lang="ru" class="v2"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main><div id="calendar"></div></main></html>' });
+            const p = new URLSearchParams(req.postData() || '');
+            if (p.get('action') === 'hikeWaitlist') {
+                requests.push([p.get('date'), p.get('on')]);
+                return route.fulfill({ json: { status: 'ok' } });
+            }
+            if (url.pathname.endsWith('/past-hikes.json')) return route.fulfill({ json: [] });
+            return route.fulfill({ json: { status: 'ok' } });
+        });
+        await page.goto('https://announce-test.local');
+        await page.clock.install({ time: new Date('2026-12-07T19:00:00Z') });
+        await page.evaluate(() => {
+            localStorage.setItem('cfHinted2', '1');
+            localStorage.setItem('notifyOptin', JSON.stringify({ ok: true }));
+        });
+        await page.addStyleTag({ content: fs.readFileSync(path.join(root, 'style.css'), 'utf8') });
+        await page.addScriptTag({ content: outputFiles[0].text });
+        assert.equal(await page.evaluate(() => window.renderFixture(null, true)), false, 'must not add a real event to state');
+        const selector = '.cf-card[data-date="' + date + '"]';
+        const card = page.locator(selector);
+        await card.waitFor();
+        assert.equal(await card.count(), 1);
+        assert.equal(await page.locator('.cf-card.is-next').count(), 0, 'replace the seasonal card');
+        assert.equal(await card.locator('small').textContent(), 'вс, 13 декабря');
+        assert.equal(await card.locator('.cf-title').textContent(), 'готовим хайк');
+        assert.equal(await card.locator('.cf-tlab').textContent(), 'сообщить об открытии записи');
+        await page.locator('.cf-d.is-on b').filter({ hasText: /^13$/ }).waitFor();
+        const waitButton = on => page.waitForFunction(([selector, on]) => {
+            const el = document.querySelector(selector);
+            return el.getAttribute('aria-pressed') === on && !el.disabled;
+        }, [selector, String(on)]);
+        await card.click();
+        await waitButton(true);
+        assert.deepEqual(requests, [[date, 'yes']]);
+        assert.equal(await card.locator('.cf-tlab').textContent(), 'сообщим, когда откроется запись');
+        assert.equal(await page.locator('#hikeBottomSheet').count(), 0);
+        await card.click();
+        await waitButton(false);
+        assert.deepEqual(requests, [[date, 'yes'], [date, 'no']]);
+
+        await page.evaluate(() => window.renderFixture({ title: 'настоящий маршрут' }));
+        assert.equal(await card.locator('.cf-title').textContent(), 'настоящий маршрут');
+        assert.equal(await card.locator('.cf-sw').count(), 0);
+        await page.evaluate(() => window.renderFixture({ cancelled: true }));
+        assert.equal(await card.count(), 0);
+        await page.clock.setSystemTime(new Date('2026-12-13T21:00:00Z'));
+        await page.evaluate(() => window.renderFixture());
+        assert.equal(await card.count(), 0, 'hide teaser after 13 Dec MSK');
+        assert.deepEqual(errors, []);
+        console.log('13 December calendar announcement and mocked waitlist: PASS');
+    } finally { await browser.close(); }
+})().catch(err => { console.error(err); process.exitCode = 1; });

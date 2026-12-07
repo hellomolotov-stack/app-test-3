@@ -11,6 +11,7 @@ import { heroPhotoFor } from './rd-home.js';
 import { isUpcomingHike, hikeTiming, nextHikeMonthWaitlistDate } from '../hike-timing.js';
 import { nextHikeLinkActive, nextHikeLinkDate } from './next-hike-link.js';
 import { bookingNotOpen } from '../booking-opens.js';
+import { DECEMBER_ANNOUNCEMENT_DATE, withCalendarAnnouncement } from './calendar-announcement.js';
 
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const MON3 = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
@@ -40,7 +41,7 @@ window.addEventListener('club:waitlist-updated', ({ detail }) => {
 let preApp = null;
 function events() {
     const t = today();
-    const app = (state.hikesList || [])
+    const app = withCalendarAnnouncement(state.hikesList || [], t)
         .filter(h => h && /^\d{4}-\d{2}-\d{2}$/.test(h.date) && !yes(h.cancelled))
         .filter(h => (h.date < t ? !isTeaser(h) : true));
     const have = new Set(app.map(h => h.date));
@@ -48,7 +49,7 @@ function events() {
     const all = [...old, ...app].sort((a, b) => a.date.localeCompare(b.date));
     // в конце ленты – «следующий месяц в тумане»: подписка = лист ожидания на YYYY-MM-01 (Apps Script сообщит при первом хайке месяца)
     const last = all[all.length - 1];
-    if (last && last.date >= t) {
+    if (last && last.date >= t && !app.some(h => h.date === DECEMBER_ANNOUNCEMENT_DATE && h.date >= t && !isPostponed(h))) {
         all.push({ date: nextHikeMonthWaitlistDate(last.date), nextMonth: true });
     }
     return all;
@@ -84,6 +85,12 @@ function cardHtml(h, i) {
         return `<button type="button" class="cf-card is-moved" data-i="${i}" data-date="${h.date}">${bg}<span class="cf-q">→</span><span data-app-copy="copy_170db65f62b035361626" class="cf-tag is-soon">перенесён</span>
             <span class="cf-in cf-in-t"><small>${when}</small></span>
             <span class="cf-tbar"><span data-app-copy="copy_6dc6d430215a201db5f5" class="cf-tlab">хайк перенесён</span></span></button>`;
+    }
+    if (teaser && h.date === DECEMBER_ANNOUNCEMENT_DATE) {
+        const label = on ? 'сообщим, когда откроется запись' : 'сообщить об открытии записи';
+        return `<button type="button" class="${cls}" data-i="${i}" data-date="${h.date}" data-lon="сообщим, когда откроется запись" data-loff="сообщить об открытии записи" aria-pressed="${!!on}">${bg}<span class="cf-q">?</span>${tag}<span data-app-copy="ticketBell" class="cf-bell">🔔</span>
+            <span class="cf-in cf-in-t"><small>${when}</small><b class="cf-title">готовим хайк</b></span>
+            <span class="cf-tbar"><span class="cf-tlab">${label}</span><i class="cf-sw"></i></span></button>`;
     }
     if (teaser) {
         // будущий без маршрута: «?», колокольчик, строка с тумблером; подписан – карточка «загорается» лаймом
