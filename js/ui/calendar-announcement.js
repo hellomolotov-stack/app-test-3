@@ -1,4 +1,4 @@
-// Временный анонс только для календаря: не создаёт маршрут, билет или запись.
+// Общий временный анонс для календаря и верхнего баннера: не создаёт маршрут, билет или запись.
 export const DECEMBER_ANNOUNCEMENT_DATE = '2026-12-13';
 
 export function withCalendarAnnouncement(hikes, today) {

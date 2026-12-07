@@ -86,17 +86,14 @@ function cardHtml(h, i) {
             <span class="cf-in cf-in-t"><small>${when}</small></span>
             <span class="cf-tbar"><span data-app-copy="copy_6dc6d430215a201db5f5" class="cf-tlab">хайк перенесён</span></span></button>`;
     }
-    if (teaser && h.date === DECEMBER_ANNOUNCEMENT_DATE) {
-        const label = on ? 'сообщим, когда откроется запись' : 'сообщить об открытии записи';
-        return `<button type="button" class="${cls}" data-i="${i}" data-date="${h.date}" data-lon="сообщим, когда откроется запись" data-loff="сообщить об открытии записи" aria-pressed="${!!on}">${bg}<span class="cf-q">?</span>${tag}<span data-app-copy="ticketBell" class="cf-bell">🔔</span>
-            <span class="cf-in cf-in-t"><small>${when}</small><b class="cf-title">готовим хайк</b></span>
-            <span class="cf-tbar"><span class="cf-tlab">${label}</span><i class="cf-sw"></i></span></button>`;
-    }
     if (teaser) {
         // будущий без маршрута: «?», колокольчик, строка с тумблером; подписан – карточка «загорается» лаймом
-        return `<button type="button" class="${cls}" data-i="${i}" data-date="${h.date}" aria-pressed="${!!on}">${bg}<span class="cf-q">?</span>${tag}<span data-app-copy="ticketBell" class="cf-bell">🔔</span>
-            <span class="cf-in cf-in-t"><small>${when}</small></span>
-            <span class="cf-tbar"><span class="cf-tlab">${on ? 'сообщим об открытии' : 'сообщить об открытии'}</span><i class="cf-sw"></i></span></button>`;
+        const dated = h.date === DECEMBER_ANNOUNCEMENT_DATE;
+        const label = dated ? (on ? 'напомним' : 'напомнить') : (on ? 'сообщим об открытии' : 'сообщить об открытии');
+        const copy = dated ? ' data-lon="напомним" data-loff="напомнить"' : '';
+        return `<button type="button" class="${cls}" data-i="${i}" data-date="${h.date}" aria-pressed="${!!on}"${copy}>${bg}<span class="cf-q">?</span>${tag}<span data-app-copy="ticketBell" class="cf-bell">🔔</span>
+            <span class="cf-in cf-in-t"><small>${when}</small>${dated ? '<b class="cf-title">готовим хайк</b>' : ''}</span>
+            <span class="cf-tbar"><span class="cf-tlab">${label}</span><i class="cf-sw"></i></span></button>`;
     }
     if (!completed && bookingNotOpen(h.date)) {
         // анонс без записи: фото и название видны, сверху «с 17 ноября», внизу «напомнить»; детали не открываются

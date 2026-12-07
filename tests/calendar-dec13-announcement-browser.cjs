@@ -19,6 +19,7 @@ const date = '2026-12-13';
             import { state } from './js/state.js';
             import { renderCalFlow } from './js/ui/cal-flow.js';
             import { renderCalendar } from './js/ui/calendar.js';
+            import { v2HomeTopHtml, wireRdHomeTop } from './js/ui/rd-home.js';
             import { DECEMBER_ANNOUNCEMENT_DATE as date } from './js/ui/calendar-announcement.js';
             state.user = { id: 123 };
             state.userCard = { status: 'inactive' };
@@ -27,6 +28,8 @@ const date = '2026-12-13';
                 state.hikesList = entry ? [previous, { date, ...entry }] : [previous];
                 state.hikesData = Object.fromEntries(state.hikesList.map(h => [h.date, h]));
                 state.hikesWithTitle = state.hikesList.filter(h => h.title);
+                document.getElementById('top').innerHTML = v2HomeTopHtml();
+                wireRdHomeTop();
                 const element = document.getElementById('calendar');
                 if (viaApp) renderCalendar(element);
                 else renderCalFlow(element);
@@ -44,7 +47,7 @@ const date = '2026-12-13';
         await page.route('**/*', async route => {
             const req = route.request(), url = new URL(req.url());
             if (url.pathname === '/') return route.fulfill({ contentType: 'text/html',
-                body: '<html lang="ru" class="v2"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main><div id="calendar"></div></main></html>' });
+                body: '<html lang="ru" class="v2"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main><div id="top"></div><div id="calendar"></div></main></html>' });
             const p = new URLSearchParams(req.postData() || '');
             if (p.get('action') === 'hikeWaitlist') {
                 requests.push([p.get('date'), p.get('on')]);
@@ -64,34 +67,52 @@ const date = '2026-12-13';
         assert.equal(await page.evaluate(() => window.renderFixture(null, true)), false, 'must not add a real event to state');
         const selector = '.cf-card[data-date="' + date + '"]';
         const card = page.locator(selector);
+        const topSwitch = page.locator('#v2TeaserBtn');
+        assert.equal(await topSwitch.getAttribute('data-date'), date);
+        assert.equal(await page.locator('.v2-tg-date').textContent(), '13дек');
         await card.waitFor();
         assert.equal(await card.count(), 1);
         assert.equal(await page.locator('.cf-card.is-next').count(), 0, 'replace the seasonal card');
         assert.equal(await card.locator('small').textContent(), 'вс, 13 декабря');
         assert.equal(await card.locator('.cf-title').textContent(), 'готовим хайк');
-        assert.equal(await card.locator('.cf-tlab').textContent(), 'сообщить об открытии записи');
+        assert.equal(await card.locator('.cf-tlab').textContent(), 'напомнить');
         await page.locator('.cf-d.is-on b').filter({ hasText: /^13$/ }).waitFor();
         const waitButton = on => page.waitForFunction(([selector, on]) => {
             const el = document.querySelector(selector);
             return el.getAttribute('aria-pressed') === on && !el.disabled;
         }, [selector, String(on)]);
-        await card.click();
+        for (const width of [320, 390]) {
+            await page.setViewportSize({ width, height: 800 });
+            const fits = await card.locator('.cf-tlab').evaluate(el => {
+                const r = document.createRange();
+                r.selectNodeContents(el);
+                return r.getClientRects().length === 1;
+            });
+            assert.ok(fits, 'notification label must fit on one line at ' + width + 'px');
+        }
+        await topSwitch.click();
         await waitButton(true);
+        assert.equal(await topSwitch.getAttribute('aria-checked'), 'true');
         assert.deepEqual(requests, [[date, 'yes']]);
-        assert.equal(await card.locator('.cf-tlab').textContent(), 'сообщим, когда откроется запись');
+        assert.equal(await card.locator('.cf-tlab').textContent(), 'напомним');
         assert.equal(await page.locator('#hikeBottomSheet').count(), 0);
         await card.click();
         await waitButton(false);
+        assert.equal(await topSwitch.getAttribute('aria-checked'), 'false');
         assert.deepEqual(requests, [[date, 'yes'], [date, 'no']]);
 
         await page.evaluate(() => window.renderFixture({ title: 'настоящий маршрут' }));
         assert.equal(await card.locator('.cf-title').textContent(), 'настоящий маршрут');
+        assert.equal(await page.locator('#rdHero .rd-hero-title').textContent(), 'настоящий маршрут');
+        assert.equal(await topSwitch.count(), 0);
         assert.equal(await card.locator('.cf-sw').count(), 0);
         await page.evaluate(() => window.renderFixture({ cancelled: true }));
         assert.equal(await card.count(), 0);
+        assert.equal(await topSwitch.count(), 0, 'cancelled date must not return as a teaser');
         await page.clock.setSystemTime(new Date('2026-12-13T21:00:00Z'));
         await page.evaluate(() => window.renderFixture());
         assert.equal(await card.count(), 0, 'hide teaser after 13 Dec MSK');
+        assert.equal(await topSwitch.count(), 0);
         assert.deepEqual(errors, []);
         console.log('13 December calendar announcement and mocked waitlist: PASS');
     } finally { await browser.close(); }

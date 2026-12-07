@@ -35,6 +35,7 @@ import { bookHike, cancelHike, bookingErrorText } from '../registration.js';
 import { rememberCardPayment } from './payment-return.js';
 import { fetchServerStatus, withTimeout, fetchWithTimeout } from '../net.js';
 import { ensureMapLibre } from './maplibre-loader.js';
+import { withCalendarAnnouncement } from './calendar-announcement.js';
 
 // лимит участников хайка: столько мест показываем и после стольких запись закрывается
 const HIKE_CAPACITY = 10;
@@ -338,10 +339,10 @@ function feedWhen(dateStr) {
 
 // Все события с датой: хайки с названием и будущие заглушки «готовим хайк».
 // Прошедшие заглушки (переносы из-за погоды) не показываем.
-function feedEvents() {
+function feedEvents({ includeAnnouncement = false } = {}) {
     const today = feedTodayStr();
-    return Object.entries(state.hikesData || {})
-        .map(([date, h]) => ({ ...h, date }))
+    const hikes = Object.entries(state.hikesData || {}).map(([date, h]) => ({ ...h, date }));
+    return (includeAnnouncement ? withCalendarAnnouncement(hikes, today) : hikes)
         .filter(h => /^\d{4}-\d{2}-\d{2}$/.test(h.date))
         .filter(h => (h.title && h.title.trim()) || (h.date >= today && !/🌧/.test(h.emoji || '')))
         .sort((a, b) => a.date.localeCompare(b.date));
@@ -5085,7 +5086,7 @@ function rdFillSheetGoing(box, hike, list, isPast) {
 
 // классика v2 (главная): ближайшая дата-заглушка «готовим хайк» и подписка «сообщить» – тем же листом ожидания
 export function nextTeaser() {
-    const events = feedEvents();
+    const events = feedEvents({ includeAnnouncement: true });
     const next = feedNearest(events.filter(h => h.title?.trim() || !/🏄/.test(h.emoji || '')));
     if (next) return next.title?.trim() ? null : next;
     const postponedDate = Object.entries(state.hikesData || {})

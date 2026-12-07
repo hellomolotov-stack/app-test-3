@@ -345,7 +345,7 @@ function teaserHtml() {
     const t = nextTeaser();
     if (!t) return '';
     const d = new Date(t.date + 'T12:00:00');
-    const on = alertsOn() || isWaitlisted(t.date);
+    const on = isWaitlisted(t.date);
     const [file, where] = pickTeaserPhoto();
     return `
         <div class="card-container v2-tg" id="v2Teaser">
