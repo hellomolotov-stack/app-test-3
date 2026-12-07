@@ -35,6 +35,7 @@ const root = path.resolve(__dirname, '..');
                 return route.fulfill({ json: { status: 'ok', stories: [], people: [], notes: [] } });
             });
             await page.goto('https://waitlist-test.local');
+            await page.clock.setFixedTime(new Date('2099-11-14T12:00:00Z'));
             await page.addStyleTag({ content: fs.readFileSync(path.join(root, 'style.css'), 'utf8') });
             await page.addScriptTag({ content: outputFiles[0].text });
             await page.waitForFunction(() => window.ready && document.getElementById('v2TeaserBtn'));

@@ -17,6 +17,7 @@ const MONTHS = ['января', 'февраля', 'марта', 'апреля', 
 const MON3 = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 const MONN = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+const SPRING_MONTH = '2027-03-01'; // ключ напоминания на первый хайк марта, не дата хайка
 const CELL = 46;      // ширина ячейки даты в колёсике
 const esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const yes = v => v === true || ['yes', 'true'].includes(String(v).toLowerCase());
@@ -49,7 +50,12 @@ function events() {
     const all = [...old, ...app].sort((a, b) => a.date.localeCompare(b.date));
     // в конце ленты – «следующий месяц в тумане»: подписка = лист ожидания на YYYY-MM-01 (Apps Script сообщит при первом хайке месяца)
     const last = all[all.length - 1];
-    if (last && last.date >= t && !app.some(h => h.date === DECEMBER_ANNOUNCEMENT_DATE && h.date >= t && !isPostponed(h))) {
+    const hasSpringHike = app.some(h => h.date >= SPRING_MONTH && h.date < '2027-06-01' && !isCity(h) && !isPostponed(h));
+    if (t >= '2026-12-07' && t < '2027-04-01' && !hasSpringHike && !have.has(SPRING_MONTH)) {
+        const spring = { date: SPRING_MONTH, nextMonth: true, spring: true };
+        const position = all.findIndex(h => h.date > SPRING_MONTH);
+        all.splice(position < 0 ? all.length : position, 0, spring);
+    } else if (last && last.date >= t && !app.some(h => h.date === DECEMBER_ANNOUNCEMENT_DATE && h.date >= t && !isPostponed(h))) {
         all.push({ date: nextHikeMonthWaitlistDate(last.date), nextMonth: true });
     }
     return all;
@@ -61,7 +67,7 @@ function photo(h) {
     return `assets/teaser/${heroPhotoFor(isTeaser(h) ? `?${h.date}` : h.title)}.webp`;
 }
 function cardHtml(h, i) {
-    const t = today(), past = h.date < t, teaser = isTeaser(h), d = dt(h.date);
+    const t = today(), past = !h.spring && h.date < t, teaser = isTeaser(h), d = dt(h.date);
     const completed = past || (!h.nextMonth && !teaser && !isCity(h) && !isPostponed(h) && hikeTiming(h).isCompletedToday);
     const wi = (state.hikesWithTitle || []).findIndex(x => x.date === h.date);
     const booked = !completed && !teaser && wi >= 0 && state.hikeBookingStatus?.[wi] === true;
@@ -72,6 +78,11 @@ function cardHtml(h, i) {
         : isCity(h) ? '<span data-app-copy="copy_eab53e5231a45007606e" class="cf-tag is-city">в городе</span>' : '<span data-app-copy="copy_72d79e96e893be8b8aaf" class="cf-tag">запись открыта</span>';
     const on = teaser && isWaitlisted(h.date);
     const cls = `cf-card${completed ? ' is-past' : ''}${teaser ? ' is-teaser' : ''}${on ? ' is-on' : ''}`;
+    if (h.spring) {
+        return `<button type="button" class="${cls} is-next is-spring" data-i="${i}" data-date="${h.date}" data-lon="напомним" data-loff="напомнить" aria-pressed="${!!on}"><span class="cf-bg"></span><span class="cf-q" aria-hidden="true">🌸</span><span class="cf-tag is-soon">скоро</span>
+            <span class="cf-in cf-in-t"><small>весна</small><b class="cf-title">весенние хайки</b></span>
+            <span class="cf-tbar"><span class="cf-tlab">${on ? 'напомним' : 'напомнить'}</span><i class="cf-sw"></i></span></button>`;
+    }
     if (h.nextMonth) {
         // заглушка в конце ленты: размытая зима, снежинка, «сообщить об открытии» на весь месяц
         const m = d.getMonth(), winter = m === 11 || m <= 1;
@@ -112,6 +123,7 @@ function cardHtml(h, i) {
 function wheelHtml(list) {
     const t = today();
     return `<div class="cf-wheel" aria-hidden="true"><span class="cf-lens"></span><div class="cf-wl">${list.map((h, i) => { const d = dt(h.date);
+        if (h.spring) return `<span class="cf-d is-next" data-w="${i}"><small>весна</small><b>🌸</b></span>`;
         if (h.nextMonth) return `<span class="cf-d is-next" data-w="${i}"><small>${MON3[d.getMonth()]}</small><b data-app-copy="copy_750ed7638b575446dd33">❄</b></span>`;
         return `<span class="cf-d${h.date < t ? ' is-past' : ''}${isCity(h) ? ' is-city' : ''}" data-w="${i}"><small>${WD[d.getDay()]}</small><b>${d.getDate()}</b></span>`; }).join('')}</div></div>
         <div class="cf-mon"><span data-mp></span><b data-mc></b><span data-mn></span></div>`;
@@ -133,6 +145,7 @@ export function renderCalFlow(container) {
         .sort((a, b) => a.date.localeCompare(b.date))[0] || {}).date || '';
     let start = list.findIndex(h => !h.nextMonth && (topDate ? h.date > topDate : h.date >= t));
     if (start < 0) start = list.findIndex(h => !h.nextMonth && h.date >= t);
+    if (start < 0) start = list.findIndex(h => h.spring);
     if (start < 0) start = list.findLastIndex(h => !h.nextMonth);
     // запись на ближайший хайк открыта, а человек на него не записан – в центре календаря именно он, а не следующее событие
     const ni = (state.hikesWithTitle || []).findIndex(h => h && !yes(h.cancelled) && !yes(h.book_club) && !isPostponed(h) && isUpcomingHike(h));
@@ -189,7 +202,8 @@ export function renderCalFlow(container) {
             for (let i = Math.max(0, best - 2); i <= Math.min(list.length - 1, best + 2); i++) {
                 const background = backgrounds[i];
                 if (background.style.backgroundImage) continue;
-                const url = list[i].nextMonth ? 'assets/teaser/demerdzhi-3.webp' : photo(list[i]);
+                const url = list[i].spring ? 'assets/teaser/krestovaya-1.webp'
+                    : list[i].nextMonth ? 'assets/teaser/demerdzhi-3.webp' : photo(list[i]);
                 background.style.backgroundImage = `url(${JSON.stringify(url)})`;
             }
             days.forEach((d, i) => d.classList.toggle('is-on', i === best));
