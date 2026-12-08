@@ -36,6 +36,7 @@ import { rememberCardPayment } from './payment-return.js';
 import { fetchServerStatus, withTimeout, fetchWithTimeout } from '../net.js';
 import { ensureMapLibre } from './maplibre-loader.js';
 import { withCalendarAnnouncement } from './calendar-announcement.js';
+import { ensureMmNotes, mmNoteForDate, openMmReader } from './mm-reader.js';
 
 // лимит участников хайка: столько мест показываем и после стольких запись закрывается
 const HIKE_CAPACITY = 10;
@@ -1084,16 +1085,15 @@ function applyImageBlurAndOverlay(container, shouldBlur, imageUrl, overlayImageU
 
 // Отчёт (кнопка и значок 📷) показывается только если в report_link реальная
 // ссылка, а не пустое значение/заглушка/случайный текст.
-// саммари мастермайнда к хайку: ссылка из админки (summary_link) или запись из блока саммари с той же датой
+// Ссылка-источник из карточки сама по себе не публикуется. Старые отдельные записи сохраняем.
 const mskDay = d => { const t = new Date(d); return isNaN(t) ? String(d || '').slice(0, 10) : t.toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' }); };
 export function hikeSummary(hike) {
     if (!hike) return null;
-    const own = String(hike.summary_link || '').trim();
-    if (/^https?:\/\//.test(own)) return { link: own, title: String(hike.summary_title || '').trim() || hike.title };
-    const item = (state.mastermindSummaries || []).find(s => s && s.link && (String(s.date).slice(0, 10) === hike.date || mskDay(s.date) === hike.date));
-    if (item) return { link: String(item.link).trim(), title: item.title || hike.title };
-    const note = (state.mmNotes || []).find(n => n.date === hike.date);
-    return note ? { link: '', title: note.title || hike.title } : null;
+    const note = mmNoteForDate(hike.date);
+    if (note) return { id: note.id, title: note.title || hike.title };
+    const item = (state.mastermindSummaries || []).find(s => s?.link && String(s.link).trim() !== String(hike.summary_link || '').trim()
+        && (String(s.date).slice(0, 10) === hike.date || mskDay(s.date) === hike.date));
+    return item ? { link: String(item.link).trim(), title: item.title || hike.title } : null;
 }
 
 // пиксельная заглушка вместо скрытого текста (городские события для гостей): мозаика как в тетрисе
@@ -3415,29 +3415,39 @@ function updateFloatingSheetButtons() {
             });
             container.insertBefore(letterRow, container.firstChild);
         }
-        const summary = hikeSummary(hike);
-        if (summary) {
-            // саммари мастермайнда с этого хайка – плашка как у письма, с диктофоном Plaud
+        const mountSummary = summary => {
+            if (!summary) return;
             const sumRow = document.createElement('div');
             sumRow.style.cssText = 'flex-basis: 100%; min-width: 0; max-width: 100%; display: flex; justify-content: center;';
-            const sumNote = (state.mmNotes || []).find(n => n.date === hike.date);
-            sumRow.innerHTML = `<button type="button" class="letter-plate summary-plate"${sumNote ? ` data-mm-note="${sumNote.id}"` : ''}>
+            sumRow.innerHTML = `<button type="button" class="letter-plate summary-plate">
                 <img class="summary-plate-img" src="assets/plaud-v2.webp" alt="">
-                <span class="letter-plate-text"><b data-app-copy="homeMastermind">саммари мастермайнда</b><small>${String(summary.title).replace(/</g, '&lt;')}</small></span>
+                <span class="letter-plate-text"><b data-app-copy="homeMastermind">саммари мастермайнда</b><small></small></span>
                 <span class="letter-plate-go">${state.userCard.status === 'active' ? '›' : '🔒'}</span></button>`;
-            sumRow.querySelector('.summary-plate').addEventListener('click', e => {
+            sumRow.querySelector('small').textContent = summary.title;
+            sumRow.querySelector('.summary-plate').addEventListener('click', async e => {
                 e.preventDefault();
                 e.stopPropagation();
                 haptic();
                 const isGuest = state.userCard.status !== 'active';
                 log(`саммари из шторки хайка: ${hike.title}`, isGuest, state.user);
+                await ensureMmNotes();
+                const note = mmNoteForDate(hike.date);
+                if (note) return openMmReader(note.id);
+                if (summary.id) return;
                 if (isGuest) { showGuestBookingPopup(null, null, null, 'mastermind'); return; }
-                openLink(summary.link, '', false);
+                if (summary.link) openLink(summary.link, '', false);
             });
             container.insertBefore(sumRow, container.firstChild);
-        }
-        container.style.pointerEvents = hasReportLink(hike) || hasLetterLink(hike) || summary ? 'auto' : 'none';
-        if (hasLetterLink(hike) || summary) container.classList.add('has-plates');
+            container.style.pointerEvents = 'auto';
+            container.classList.add('has-plates');
+        };
+        container.style.pointerEvents = hasReportLink(hike) || hasLetterLink(hike) ? 'auto' : 'none';
+        if (hasLetterLink(hike)) container.classList.add('has-plates');
+        const summary = hikeSummary(hike);
+        if (summary) mountSummary(summary);
+        if (!summary && !state.mmNotes) ensureMmNotes().then(() => {
+            if (completedMsg.parentNode === container) mountSummary(hikeSummary(hike));
+        });
         return;
     }
 

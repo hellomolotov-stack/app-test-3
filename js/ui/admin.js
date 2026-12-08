@@ -18,6 +18,7 @@ import { fetchWithTimeout } from '../net.js';
 import { isAdminUser } from './admin-entry.js';
 import { moscowDateKey } from '../hike-timing.js';
 import { withCalendarAnnouncement } from './calendar-announcement.js';
+import { renderMmPreview, invalidateMmNotes, ensureMmNotes } from './mm-reader.js';
 export { isAdminUser };
 
 const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
@@ -1080,6 +1081,94 @@ function openEditor(date) {
     render();
 }
 
+
+function hikeSummaryFields(d) {
+    if (!d.original || d.announcementOnly || d.original >= moscowDateKey()) return '';
+    return `<section class="adm-note" aria-label="публикация саммари">
+        <b>публикация саммари</b>
+        <div class="adm-hint">ссылка остаётся источником. после сохранения ссылки вставь оформленный текст, проверь предпросмотр и опубликуй его в читалке.</div>
+        <label class="adm-field"><span>текст саммари (Markdown)</span><textarea id="admSummaryText" rows="8" maxlength="60000" spellcheck="false">${esc(d.summaryMarkdown ?? '')}</textarea></label>
+        <div class="adm-row2">
+            <button type="button" class="adm-ghost" id="admSummaryPreviewBtn">предпросмотр в читалке</button>
+            <button type="button" class="adm-ghost" id="admSummaryPublish" disabled>опубликовать саммари</button>
+        </div>
+        <div class="adm-hint" id="admSummaryStatus" role="status" aria-live="polite"></div>
+        <div id="admSummaryPreview" hidden></div>
+    </section>`;
+}
+
+function wireHikeSummary(body, d) {
+    const input = body.querySelector('#admSummaryText');
+    if (!input) return;
+    const publish = body.querySelector('#admSummaryPublish');
+    const show = body.querySelector('#admSummaryPreviewBtn');
+    const preview = body.querySelector('#admSummaryPreview');
+    const status = body.querySelector('#admSummaryStatus');
+    const saved = () => state.hikesData?.[d.original];
+    const getSource = () => String(saved()?.summary_link || '').trim();
+    const getTitle = () => String(saved()?.summary_title || saved()?.title || '').trim();
+    const saveHint = () => {
+        if (d.date !== d.original || d.cancelled || d.city) return 'саммари можно опубликовать только у сохранённого прошедшего хайка';
+        if (String(d.summary_link || '').trim() !== getSource() || String(d.summary_title || '').trim() !== String(saved()?.summary_title || '').trim() || String(d.title || '').trim() !== String(saved()?.title || '').trim()) return 'сначала сохрани ссылку и название в карточке хайка, потом открой её снова';
+        try { if (/^https?:$/.test(new URL(getSource()).protocol)) return ''; } catch {}
+        return 'сначала добавь и сохрани ссылку на источник';
+    };
+    let snapshot = null;
+    const reset = () => {
+        snapshot = null;
+        preview.hidden = true;
+        preview.replaceChildren();
+        const hint = saveHint();
+        const busy = Boolean(d.summaryBusy);
+        input.disabled = Boolean(hint) || busy;
+        show.disabled = input.disabled || !input.value.trim();
+        publish.disabled = true;
+        status.textContent = hint || (busy ? 'публикую…' : d.summaryStatus || '');
+    };
+    reset();
+    input.addEventListener('input', () => { d.summaryMarkdown = input.value; d.summaryStatus = ''; reset(); });
+    for (const key of ['date', 'summary_link', 'summary_title', 'title', 'cancelled', 'city']) {
+        const field = body.querySelector(`[data-k="${key}"]`);
+        field?.addEventListener('input', reset);
+        field?.addEventListener('change', reset);
+    }
+    show.addEventListener('click', () => {
+        const markdown = input.value.trim();
+        if (!markdown || saveHint() || d.summaryBusy) return reset();
+        snapshot = { markdown, expectedSource: getSource(), title: getTitle() };
+        renderMmPreview(preview, { title: snapshot.title, body: markdown });
+        preview.hidden = false;
+        publish.disabled = false;
+        status.textContent = 'так текст будет выглядеть в читалке. перед публикацией проверь, что в нём нет лишних личных подробностей.';
+    });
+    publish.addEventListener('click', async () => {
+        if (!snapshot || d.summaryBusy || saveHint() || input.value.trim() !== snapshot.markdown || getSource() !== snapshot.expectedSource || getTitle() !== snapshot.title) return reset();
+        const { markdown, expectedSource } = snapshot;
+        d.summaryBusy = true;
+        publish.disabled = show.disabled = input.disabled = true;
+        status.textContent = 'публикую…';
+        try {
+            const response = await fetchWithTimeout('/api/club-content', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'publishHikeSummary', initData: tg?.initData || '', date: d.original, expectedSource, markdown })
+            }, 20000);
+            const result = await response.json();
+            if (!response.ok || !result.ok || !result.id) throw new Error(result.error || 'сервер не подтвердил публикацию');
+            d.summaryStatus = 'саммари опубликовано в читалке ✓';
+            invalidateMmNotes();
+            void ensureMmNotes().then(() => window.dispatchEvent(new Event('club:mm-notes-updated')));
+            toast(d.summaryStatus);
+        } catch (error) {
+            d.summaryStatus = 'не удалось подтвердить публикацию: ' + (error.message || 'ошибка сервера');
+        } finally {
+            d.summaryBusy = false;
+            if (input.isConnected) { input.disabled = false; reset(); }
+            else if (draft === d && view.sub === 'edit') render();
+        }
+    });
+}
+
 function renderEditor(body) {
     const d = draft;
     const field = (key, label, attrs = '') => `<label class="adm-field"><span>${label}</span><input data-k="${key}" value="${esc(d[key])}" ${attrs}></label>`;
@@ -1139,7 +1228,7 @@ function renderEditor(body) {
         <div class="adm-hint">у прошедшего хайка появится конверт «письмо Макса» – в ленте и в шторке хайка</div>
         ${field('summary_link', '🧠 саммари мастермайнда (ссылка)', 'placeholder="https://…"')}
         ${field('summary_title', 'название саммари', 'placeholder="как в блоке «саммари мастермайнда»"')}
-        <div class="adm-hint">плашка «саммари мастермайнда» появится у прошедшего хайка, а запись – в блоке саммари на главной</div>
+        ${hikeSummaryFields(d)}
         <div class="adm-checks">${check('cancelled', 'отменён')}${check('woman', 'женский хайк')}${check('city', 'городское событие')}</div>
         ${d.city ? `<div class="adm-label">эмоджи события</div>
             <div class="adm-chips">${CITY_EMOJI.map(e => `<button class="adm-chip adm-emo${(d.emoji || '🥂') === e ? ' is-on' : ''}" data-city-emoji="${e}">${e}</button>`).join('')}</div>
@@ -1172,6 +1261,7 @@ function renderEditor(body) {
         if (k === 'image') inp.addEventListener('change', () => render());
     });
     bindDateNote(body.querySelector('#admDateNote'));
+    wireHikeSummary(body, d);
     wireBookingText(body, d);
     body.querySelectorAll('[data-emoji]').forEach(b => b.addEventListener('click', () => {
         haptic();

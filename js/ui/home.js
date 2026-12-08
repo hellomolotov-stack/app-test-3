@@ -125,6 +125,7 @@ function refreshMastermindBlock() {
         try { fitMastermindScroll(); } catch (e) {}
     });
 }
+window.addEventListener('club:mm-notes-updated', refreshMastermindBlock);
 // классика v2: «обложка выпуска» – последний мастермайнд из читалки (заметки Plaud):
 // тема, дата и место, коротко – с каким запросом пришёл человек, кто был, «читать»
 function mmRequest(body) {
@@ -159,10 +160,11 @@ function wireMmCover(root) {
     const box = root?.querySelector?.('.mmc');
     if (!box || box.dataset.wired) return;
     box.dataset.wired = '1';
-    const open = () => {
+    const open = async () => {
         haptic(); log('мастермайнд: обложка на главной', state.userCard.status !== 'active', state.user);
         // заметки Plaud ещё не загрузились (или открыто вне Telegram) – обложка собрана из списка саммари
         if (!box.dataset.mmc) {
+            await ensureMmNotes();
             const note = mmNoteForDate(box.querySelector('[data-mmc-avs]')?.dataset.mmcAvs);
             if (note) return import('./mm-reader.js').then(m => m.openMmReader(note.id));
             if (state.userCard.status !== 'active') return handleGuestRead({ preventDefault() {} });
@@ -184,17 +186,11 @@ function wireMmCover(root) {
 
 function renderMastermindSummaries() {
     if (isV2() && mmNotes().length) return mmCoverHtml();
-    // саммари из листа + те, что добавлены к хайкам в админке (summary_link), без повторов по ссылке
+    // Ссылка-источник у хайка хранится в админке, не добавляем её в список до публикации текста.
     const listed = state.mastermindSummaries || [];
-    const links = new Set(listed.map(s => String(s.link || '').trim()));
-    // дата уже есть в списке (например, поправили в админке) – саммари этого хайка не дублируем
-    const days = new Set(listed.map(s => String(s.date || '').slice(0, 10)));
-    const fromHikes = (state.hikesWithTitle || []).filter(h => /^https?:\/\//.test(String(h.summary_link || '').trim()) && !links.has(String(h.summary_link).trim()) && !days.has(String(h.date).slice(0, 10)))
-        .map(h => ({ date: h.date, title: String(h.summary_title || '').trim() || h.title, link: String(h.summary_link).trim() }));
-    // саммари, которые читаются прямо в приложении (заметки Plaud), – тоже в списке, без повторов по дате
-    const known = new Set([...listed, ...fromHikes].map(s => mskDayOf(s.date)));
+    const known = new Set(listed.map(s => mskDayOf(s.date)));
     const fromNotes = mmNotes().filter(n => !known.has(n.date)).map(n => ({ date: n.date, title: n.title, link: '' }));
-    const summaries = [...listed, ...fromHikes, ...fromNotes].sort((a, b) => mskDayOf(b.date).localeCompare(mskDayOf(a.date)));
+    const summaries = [...listed, ...fromNotes].sort((a, b) => mskDayOf(b.date).localeCompare(mskDayOf(a.date)));
     // классика v2: всегда обложка – пока заметки Plaud не пришли, собираем её из последнего саммари в списке
     if (isV2() && summaries.length) { const f = summaries[0]; return mmCoverHtml({ id: '', date: mskDayOf(f.date), title: f.title || 'мастермайнд', place: '', body: '', link: f.link || '' }); }
     const isGuest = state.userCard.status !== 'active';
