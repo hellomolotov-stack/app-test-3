@@ -11,14 +11,24 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const dayLabel = d => { const [y, m, dd] = String(d).split('-').map(Number); return `${dd} ${MONTHS[m - 1]}${y !== new Date().getFullYear() ? ' ' + y : ''}`; };
 
 let loading = null;
+export function invalidateMmNotes() {
+    loading = null;
+    state.mmNotes = null;
+}
 export function ensureMmNotes() {
     if (state.mmNotes) return Promise.resolve(state.mmNotes);
     const initData = window.Telegram?.WebApp?.initData || '';
     if (!initData) return Promise.resolve([]);
-    loading = loading || fetch('/api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ initData, action: 'notes' }) })
-        .then(r => (r.ok ? r.json() : { notes: [] })).then(d => { state.mmNotes = d.notes || []; return state.mmNotes; })
-        .catch(() => []).finally(() => { loading = null; });
-    return loading;
+    if (loading) return loading;
+    const pending = fetch('/api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ initData, action: 'notes' }) })
+        .then(r => (r.ok ? r.json() : { notes: [] })).then(d => {
+            if (loading !== pending) return ensureMmNotes();
+            state.mmNotes = d.notes || [];
+            return state.mmNotes;
+        })
+        .catch(() => []).finally(() => { if (loading === pending) loading = null; });
+    loading = pending;
+    return pending;
 }
 export const mmNotes = () => state.mmNotes || [];
 export const mmNoteForDate = date => mmNotes().find(n => n.date === String(date || '').slice(0, 10)) || null;
@@ -186,6 +196,12 @@ const STYLE = `
 function ensureCss() {
     if (document.getElementById('mmrCss')) return;
     const st = document.createElement('style'); st.id = 'mmrCss'; st.textContent = STYLE; document.head.appendChild(st);
+}
+
+
+export function renderMmPreview(target, { title, body }) {
+    ensureCss();
+    target.innerHTML = `<div class="mmr-head"><img src="assets/plaud-v2.webp" alt=""><h2 class="mmr-title">${esc(title)}</h2></div>` + render(body);
 }
 
 let overlay = null;

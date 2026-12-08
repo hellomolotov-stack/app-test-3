@@ -21,7 +21,7 @@ global.fetch = async (url, options = {}) => {
     assert.equal(publicNote.sourceUrl, undefined);
     assert.equal(publicNote.editorialLocked, undefined);
     conflict = true;
-    await assert.rejects(publishNotes('test', [{ id: 'other', date: '2026-11-01', body: 'несохранённый текст' }]), /запись не удалась/);
+    await assert.rejects(publishNotes('test', [{ id: 'other', date: '2026-11-01', body: 'несохранённый текст' }]), /список саммари изменился/);
     assert.equal(db.other.body, 'другой выпуск');
     console.log('Summary publishing: editorial protection, normal sync, private metadata and revision conflict: PASS');
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => { global.fetch = original; });

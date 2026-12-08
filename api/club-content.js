@@ -4,7 +4,8 @@ const DB = 'https://hiking-club-app-b6c7c-default-rtdb.europe-west1.firebasedata
 const METRICS = ['hikes', 'locations', 'kilometers', 'meetings'];
 const { clubPairs } = require('../lib/circle');
 const { getClubMetrics } = require('../lib/club-metrics');
-const { publishNotes } = require('../lib/mm-notes');
+const { publishNotes, publishHikeNote } = require('../lib/mm-notes');
+const { completedClubHike } = require('../lib/hike-completion');
 let accessToken = null;
 let tokenRequest = null;
 
@@ -240,6 +241,33 @@ module.exports = async (req, res) => {
         user = verifyInitData(String(body.initData || ''), token);
         if (!user?.id) return res.status(401).json({ error: 'открой админку внутри Telegram' });
         if (!isAdminUser(user)) return res.status(403).json({ error: 'только для администраторов' });
+        if (body.action === 'publishHikeSummary') {
+            const { date, expectedSource } = body;
+            const markdown = typeof body.markdown === 'string' ? body.markdown.trim() : '';
+            const parsed = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T12:00:00Z') : null;
+            if (!parsed || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date
+                || typeof expectedSource !== 'string' || !/^https?:\/\/[^\s]+$/i.test(expectedSource)
+                || expectedSource.length > 2000 || !markdown || markdown.length > 60000) {
+                return res.status(400).json({ error: 'проверь дату, ссылку и текст саммари' });
+            }
+            try {
+                const access = await getAccessToken();
+                const r = await fetch(`${DB}/hikes/${date}.json`, {
+                    headers: { Authorization: `Bearer ${access}` }, signal: AbortSignal.timeout(8000),
+                });
+                if (!r.ok) throw new Error('hike read failed');
+                const hike = await r.json();
+                if (!completedClubHike(date, hike)) return res.status(409).json({ error: 'можно опубликовать только для прошедшего хайка' });
+                if (String(hike.summary_link || '').trim() !== expectedSource) {
+                    return res.status(409).json({ error: 'ссылка изменилась, сохрани её и открой предпросмотр заново' });
+                }
+                return res.status(200).json(await publishHikeNote(access, hike, date, markdown));
+            } catch (error) {
+                if (error.status === 409) return res.status(409).json({ error: error.message });
+                console.error('publishHikeSummary:', error.message);
+                return res.status(502).json({ error: 'не удалось опубликовать саммари, попробуй ещё раз' });
+            }
+        }
         if (body.action === 'catalog_route_track') {
             const { id, segments } = body;
             const validPoint = point => Array.isArray(point) && point.length === 2
