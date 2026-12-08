@@ -16,6 +16,8 @@ import { renderAdmissionAdmin } from './admission-admin.js';
 import { renderAchievementsAdmin } from './achievements-admin.js';
 import { fetchWithTimeout } from '../net.js';
 import { isAdminUser } from './admin-entry.js';
+import { moscowDateKey } from '../hike-timing.js';
+import { withCalendarAnnouncement } from './calendar-announcement.js';
 export { isAdminUser };
 
 const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
@@ -203,6 +205,11 @@ function allHikes() {
         .sort((a, b) => a.date.localeCompare(b.date));
 }
 
+// Тот же анонс, что видит участник: админ открывает редактор и лист ожидания по этой дате.
+function manageableHikes(hikes, today) {
+    return withCalendarAnnouncement(hikes, today).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 // ---------- каркас ----------
 // перерисовка того же экрана (нажали чип, галочку, кнопку) не должна сбрасывать прокрутку –
 // наверх уводим только при переходе на другой экран (вкладка, карточка хайка)
@@ -277,11 +284,12 @@ const RD_ICON = {
 const rdIcon = (k, color = 'currentColor') => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RD_ICON[k]}</svg>`;
 
 function renderToday(body) {
-    const today = todayStr();
-    const titled = allHikes().filter(h => h.title && h.title.trim() && !isYes(h.cancelled));
+    const today = moscowDateKey();
+    const hikes = allHikes();
+    const titled = hikes.filter(h => h.title && h.title.trim() && !isYes(h.cancelled));
     const next = titled.find(h => h.date >= today);
     // в таблице часто стоят будущие даты без названия – их тоже показываем, чтобы было что заполнить
-    const slot = next ? null : allHikes().find(h => h.date >= today && !isYes(h.cancelled));
+    const slot = next ? null : manageableHikes(hikes, today).find(h => h.date >= today && !isYes(h.cancelled));
     const lastHike = titled.filter(h => h.date < today && !isYes(h.city)).pop();
     const lastAny = titled.filter(h => h.date < today).pop();
     const kind = next ? (/🌧/.test(next.emoji || '') ? 'rain' : isYes(next.city) ? 'city' : isYes(next.woman) ? 'woman' : 'hike') : 'hike';
@@ -838,12 +846,12 @@ function wireHikePhoto(box, date) {
 
 // ---------- список хайков ----------
 function renderHikeList(body) {
-    const today = todayStr();
-    const hikes = allHikes();
+    const today = moscowDateKey();
+    const hikes = manageableHikes(allHikes(), today);
     const upcoming = hikes.filter(h => h.date >= today);
     const past = hikes.filter(h => h.date < today).reverse();
     const row = h => {
-        const title = h.title && h.title.trim() ? esc(h.title) : `<span class="adm-muted">${esc(h.emoji || '⛰️')} заглушка</span>`;
+        const title = h.title && h.title.trim() ? esc(h.title) : `<span class="adm-muted">${esc(h.emoji || '⛰️')} ${state.hikesData?.[h.date] ? 'заглушка' : 'готовим хайк'}</span>`;
         const flags = [];
         if (isYes(h.cancelled)) flags.push('<span class="adm-flag is-off">отменён</span>');
         if (h.track && h.track.coords) flags.push('<span class="adm-flag">трек</span>');
@@ -1029,8 +1037,10 @@ function trackSectionHtml(d) {
 
 // ---------- редактор хайка ----------
 function openEditor(date) {
-    const h = date ? { ...(state.hikesData[date] || {}), date } : null;
+    const stored = date && state.hikesData?.[date];
+    const h = date ? { ...(stored || {}), date } : null;
     draft = h ? {
+        announcementOnly: !stored,
         original: date,
         date,
         title: h.title || '',
@@ -1076,9 +1086,11 @@ function renderEditor(body) {
     const area = (key, label, rows = 4) => `<label class="adm-field"><span>${label}</span><textarea data-k="${key}" rows="${rows}">${esc(d[key])}</textarea></label>`;
     const check = (key, label) => `<label class="adm-check"><input type="checkbox" data-k="${key}" ${d[key] ? 'checked' : ''}><span>${label}</span></label>`;
     const stats = d.trackStats;
+    const people = '<div class="adm-label">кто ждёт открытия записи</div><div id="admPeople" class="adm-hint">загружаю…</div>';
     body.innerHTML = `
         <button class="adm-back">‹ все хайки</button>
-        <div class="adm-h1">${d.original ? esc(d.title || 'заглушка ' + dateLabel(d.original)) : 'новый хайк'}</div>
+        <div class="adm-h1">${d.original ? esc(d.title || (d.announcementOnly ? 'готовим хайк · ' : 'заглушка ') + dateLabel(d.original)) : 'новый хайк'}</div>
+        ${d.announcementOnly ? people : ''}
         ${!d.original ? `<label class="adm-field"><span>или скопировать прошлый хайк целиком</span><select id="admClone">
             <option value="">— выберите хайк —</option>
             ${cloneChoices().map(h => `<option value="${esc(h.date)}">${esc(h.title)} · ${esc(dateLabel(h.date))}</option>`).join('')}
@@ -1089,7 +1101,7 @@ function renderEditor(body) {
             <option value="__gpx" ${d.routeMode === 'gpx' ? 'selected' : ''}>свой маршрут (GPX)</option>
         </select></label>
         ${d.templateNote ? `<div class="adm-note">${esc(d.templateNote)}</div>` : ''}
-        ${field('date', 'дата', 'type="date"')}
+        ${field('date', 'дата', 'type="date"' + (d.announcementOnly ? ' readonly' : ''))}
         <div id="admDateNote">${dateNoteHtml()}</div>
         ${field('title', 'название', 'placeholder="хайк на Ай-Петри"')}
         <div class="adm-hint">без названия событие показывается заглушкой. «🌧️ дата перенесена» работает и для хайка с названием – запись закрывается, в ленте дождик:</div>
@@ -1133,18 +1145,18 @@ function renderEditor(body) {
             <div class="adm-chips">${CITY_EMOJI.map(e => `<button class="adm-chip adm-emo${(d.emoji || '🥂') === e ? ' is-on' : ''}" data-city-emoji="${e}">${e}</button>`).join('')}</div>
             <div class="adm-hint">фоновая картинка события – «загрузить картинку» выше</div>` : ''}
 
-        ${d.original ? `<div class="adm-label">фото на обложку</div>
+        ${d.original && !d.announcementOnly ? `<div class="adm-label">фото на обложку</div>
             <div class="adm-hphoto" id="admHikePhoto">${hikePhotoHtml(d.original)}</div>
             <div class="adm-hint">одно фото с хайка – станет обложкой дня в календаре. сохраняется сразу, без кнопки «сохранить»</div>` : ''}
 
         <button class="btn btn-yellow adm-primary adm-save" id="admSave">сохранить</button>
         <div class="adm-error" id="admSaveError" hidden></div>
-        ${d.original && d.original <= todayStr() && !d.city && !d.book_club ? '<button class="adm-ghost adm-ach-grant" id="admAchGrant">🏅 выдать ачивку участникам</button>' : ''}
-        ${d.original ? `<div class="adm-label">участники</div><div id="admPeople" class="adm-hint">загружаю…</div>
+        ${d.original && !d.announcementOnly && d.original <= todayStr() && !d.city && !d.book_club ? '<button class="adm-ghost adm-ach-grant" id="admAchGrant">🏅 выдать ачивку участникам</button>' : ''}
+        ${d.original && !d.announcementOnly ? `<div class="adm-label">участники</div><div id="admPeople" class="adm-hint">загружаю…</div>
             <button class="adm-delete" id="admDelete">🗑 удалить событие полностью</button>` : ''}`;
 
     body.querySelector('.adm-back').addEventListener('click', () => { haptic(); view = { tab: 'hikes' }; render(); });
-    if (d.original) wireHikePhoto(body.querySelector('#admHikePhoto'), d.original);
+    if (d.original && !d.announcementOnly) wireHikePhoto(body.querySelector('#admHikePhoto'), d.original);
     body.querySelectorAll('[data-k]').forEach(inp => {
         const k = inp.dataset.k;
         // iOS для даты шлёт только change, поэтому слушаем оба события
@@ -1368,6 +1380,9 @@ async function saveHike() {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return showSaveError('укажите дату');
     if (d.start_time && !/^\d{1,2}:\d{2}$/.test(d.start_time.trim())) return showSaveError('время – в формате 12:00');
     const clash = state.hikesData && state.hikesData[d.date];
+    if (d.announcementOnly && d.date !== d.original) return showSaveError('дата анонса не меняется: на неё подписались участники');
+    if (d.announcementOnly && d.booking_opens && !d.title.trim()) return showSaveError('чтобы назначить открытие записи, укажите название хайка');
+    if (d.announcementOnly && clash) return showSaveError('карточка уже сохранена. вернитесь к списку и откройте её заново');
     if (d.date !== d.original && clash && clash.title && String(clash.title).trim()) {
         return showSaveError(`на ${dateLabel(d.date)} уже есть «${clash.title}» – откройте его из списка или выберите другую дату`);
     }
@@ -1412,10 +1427,11 @@ async function saveHike() {
             await saveBookingOpens(d.date, opensAt, d.original,
                 textChanged || moved ? d.booking_text : undefined,
                 btnChanged || moved ? d.booking_btn : undefined);
-        const res = await adminCall('adminSaveHike', { date: d.date, original_date: d.original, fields: JSON.stringify(fields) });
+        const res = await adminCall('adminSaveHike', { date: d.date, original_date: d.announcementOnly ? '' : d.original, fields: JSON.stringify(fields) });
         // Firebase-подписка обновит хайки сама; подставляем локально, чтобы список сразу был свежим
         if (fields.route_id && templates) templates[fields.route_id] = { ...fields, from_date: d.date };
-        const base = state.hikesData[d.original] || {};
+        const base = state.hikesData?.[d.original] || {};
+        state.hikesData ||= {};
         const local = { ...base, ...fields, track: d.trackChanged ? d.track : base.track };
         if (d.original && d.original !== d.date) delete state.hikesData[d.original];
         state.hikesData[d.date] = local;
@@ -1440,10 +1456,10 @@ async function loadPeople(el, date) {
         const carried = waitlist.filter(w => w.carried_from);
         // кто просил сообщить об открытии записи – для заглушки это главное; перенесённые с отменённой даты помечены
         const waitHtml = waitlist.length
-            ? `<div class="adm-note">🔔 ждут открытия записи: <b>${waiting.length}</b>${carried.length ? ` · из них перенесены с других дат: ${carried.length}` : ''}${waitlist.length > waiting.length ? ` (уже уведомили: ${waitlist.length - waiting.length})` : ''}${waiting.length ? '<br>как только дадите название и сохраните, им придёт сообщение с кнопкой на этот хайк' : ''}
+            ? `<div class="adm-note">🔔 ждут открытия записи: <b>${waiting.length}</b>${carried.length ? ` · из них перенесены с других дат: ${carried.length}` : ''}${waitlist.length > waiting.length ? ` (уже уведомили: ${waitlist.length - waiting.length})` : ''}${waiting.length && !state.hikesData?.[date]?.title ? '<br>добавьте название хайка и настройте открытие записи' : ''}
                 ${carry?.to ? `<br>↪ при отмене перенесены на ${dateLabel(carry.to)}: ${carry.moved}` : carry?.pending ? '<br>↪ перенесём на следующий хайк, как только он появится в календаре' : ''}
                 <div class="adm-wl">${waitlist.map(w => `<div class="adm-wl-row"><span>${esc(w.name || 'без имени')}${w.username ? ` <i>@${esc(w.username)}</i>` : ''}</span>${w.carried_from ? `<span class="adm-flag is-carry">↪ с ${dateLabel(w.carried_from)}</span>` : '<span class="adm-flag">сам</span>'}</div>`).join('')}</div></div>`
-            : '';
+            : '<div class="adm-hint">пока никто не подписался на уведомление</div>';
         if (!booked.length) { el.className = 'adm-people'; el.innerHTML = waitHtml + '<div class="adm-hint">пока никто не записался</div>'; return; }
         el.className = 'adm-people';
         el.innerHTML = waitHtml + `<div class="adm-hint">записались: ${booked.length}</div>` + booked.map(p => {

@@ -17,11 +17,14 @@ const date = '2026-12-13';
         } }],
         stdin: { resolveDir: root, contents: `
             import { state } from './js/state.js';
+            import { openAdmin } from './js/ui/admin-entry.js';
+            window.openFixtureAdmin = (tab) => { state.user.username = 'maxmolotov'; return openAdmin(tab); };
             import { renderCalFlow } from './js/ui/cal-flow.js';
             import { renderCalendar } from './js/ui/calendar.js';
             import { v2HomeTopHtml, wireRdHomeTop } from './js/ui/rd-home.js';
             import { DECEMBER_ANNOUNCEMENT_DATE as date } from './js/ui/calendar-announcement.js';
             state.user = { id: 123 };
+            window.resetFixture = () => { state.bookingOpens = {}; state.user.username = ''; return window.renderFixture(null, true); };
             state.userCard = { status: 'inactive' };
             window.renderFixture = (entry, viaApp = false) => {
                 const previous = { date: '2026-12-06', title: 'прошедший хайк' };
@@ -42,13 +45,29 @@ const date = '2026-12-13';
         : { channel: 'chrome', headless: true });
     try {
         const page = await browser.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true });
-        const errors = [], requests = [];
+        const errors = [], requests = [], writes = [], views = [];
+        let subscribers = [{ name: 'Тестовый участник', username: 'dec13_fixture' }];
         page.on('pageerror', e => errors.push(e.message));
         await page.route('**/*', async route => {
             const req = route.request(), url = new URL(req.url());
             if (url.pathname === '/') return route.fulfill({ contentType: 'text/html',
                 body: '<html lang="ru" class="v2"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main><div id="top"></div><div id="calendar"></div></main></html>' });
             const p = new URLSearchParams(req.postData() || '');
+            if (p.get('action') === 'adminParticipants') {
+                const seen = p.get('date');
+                views.push(seen);
+                return route.fulfill({ json: { status: 'ok', participants: [], waitlist: seen === date ? subscribers : [] } });
+            }
+            if (p.get('action') === 'adminSaveHike') {
+                writes.push({ action: p.get('action'), date: p.get('date'), original: p.get('original_date'), fields: JSON.parse(p.get('fields')) });
+                return route.fulfill({ json: { status: 'ok' } });
+            }
+            if (url.pathname === '/api/club-content' && req.method() === 'POST') {
+                const body = req.postDataJSON();
+                if (body.action === 'booking_open_get') return route.fulfill({ json: { text: '' } });
+                writes.push(body);
+                return route.fulfill({ json: { ok: true } });
+            }
             if (p.get('action') === 'hikeWaitlist') {
                 requests.push([p.get('date'), p.get('on')]);
                 return route.fulfill({ json: { status: 'ok' } });
@@ -83,6 +102,38 @@ const date = '2026-12-13';
         assert.equal(await card.locator('small').textContent(), 'вс, 13 декабря');
         assert.equal(await card.locator('.cf-title').textContent(), 'готовим хайк');
         assert.equal(await card.locator('.cf-tlab').textContent(), 'напомнить');
+        await page.evaluate(() => window.openFixtureAdmin('today'));
+        await page.locator('[data-rd-go="slot"]').filter({ hasText: '13 дек' }).click();
+        const admin = page.locator('.adm');
+        const people = admin.locator('#admPeople');
+        await people.getByText('Тестовый участник').waitFor();
+        assert.equal(views.at(-1), date);
+        assert.equal(await people.locator('b').textContent(), '1');
+        assert.equal(await admin.locator('[data-k="date"]').inputValue(), date);
+        assert.equal(await admin.locator('[data-k="date"]').evaluate(el => el.readOnly), true);
+        assert.equal(await admin.locator('#admDelete').count(), 0);
+        assert.deepEqual(writes, [], 'looking at the list does not create an event or send a notification');
+        await admin.locator('[data-k="booking_opens"]').fill('2026-12-10T18:00');
+        await admin.locator('#admSave').click();
+        await admin.locator('#admSaveError').getByText(/укажите название хайка/).waitFor();
+        assert.deepEqual(writes, [], 'a nameless teaser should not schedule a notification');
+        await admin.locator('[data-k="title"]').fill('хайк на Крестовую');
+        await admin.locator('#admSave').click();
+        const adminRow = admin.locator('[data-date="' + date + '"]');
+        await adminRow.getByText('хайк на Крестовую').waitFor();
+        assert.equal(await adminRow.count(), 1);
+        assert.equal(writes.length, 2);
+        assert.equal(writes[0].action, 'booking_opens');
+        assert.equal(writes[0].date, date);
+        assert.equal(writes[0].at, '2026-12-10T18:00:00+03:00');
+        assert.equal(writes[1].action, 'adminSaveHike');
+        assert.equal(writes[1].date, date);
+        assert.equal(writes[1].original, '');
+        await adminRow.click();
+        await people.getByText('Тестовый участник').waitFor();
+        await admin.locator('.adm-close').click();
+        await page.evaluate(() => window.resetFixture());
+
         await page.locator('.cf-d.is-on b').filter({ hasText: /^13$/ }).waitFor();
         const waitButton = on => page.waitForFunction(([selector, on]) => {
             const el = document.querySelector(selector);
