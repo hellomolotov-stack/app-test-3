@@ -325,6 +325,17 @@ function createHandler(deps = {}) {
                 await patch(`achievementSeen/${user.id}`, await accessToken(), Object.fromEntries(ids.map(id => [id, now])));
                 return res.status(200).json({ ok: true });
             }
+            if (body.action === 'banner_seen') {
+                const { id, issuedAt } = body;
+                if (typeof id !== 'string' || !UUID.test(id) || !Number.isSafeInteger(issuedAt) || issuedAt <= 0) throw fail(400, 'неверный значок');
+                const token = await accessToken();
+                const record = (await read(`clubAchievements/${id}`, token)).value;
+                if (!isPublished(record) || record.grants?.[String(user.id)]?.issuedAt !== issuedAt) {
+                    throw fail(404, 'значок не найден');
+                }
+                await patch(`achievementSeen/${user.id}/banner/${id}`, token, { [issuedAt]: true });
+                return res.status(200).json({ ok: true });
+            }
             // сами себе: авто-ачивки по хайкам и карте
             if (body.action === 'claim') {
                 const result = await claimAuto(await accessToken(), user);
@@ -477,6 +488,7 @@ function createHandler(deps = {}) {
                         const count = Math.max(Number(grant.count) || 0, dates.length) + (grant.manualRepeatDates?.length || 0);
                         collections[id].push({ id: record.id, title: record.title, description: record.description || '', rarity: record.rarity, kind: record.kind,
                             ...(own ? { seenAt: grantSeenAt(grant, seen.value?.[record.id]),
+                                bannerSeen: seen.value?.banner?.[record.id]?.[grant.issuedAt] === true,
                                 ...(grant.entryPopupAt > 0 && grant.entryPopupAt === grant.notificationAt ? { entryPopupAt: grant.entryPopupAt } : {}),
                                 holders: Object.values(record.grants || {}).filter(g => g?.issuedAt
                                 && (titleKey(record.title) !== 'добро пожаловать' || !club || club.has(String(g.userId)))).length } : {}),
