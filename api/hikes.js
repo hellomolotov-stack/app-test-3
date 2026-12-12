@@ -82,6 +82,11 @@ module.exports = async (req, res) => {
             }
             const results = [];
             for (const d of dates) results.push(await openBooking(d, token));
+            if (!req.query.open || results.some(r => r.sent !== undefined)) {
+                const next = require('../lib/next-hike');
+                await next.dispatch(next.database(token), req.query.open ? dates[0] : null)
+                    .catch(e => console.error('next hike dispatch', e.name));
+            }
             return res.status(200).json({ results });
         } catch (e) {
             console.error('booking-open:', e.message);
