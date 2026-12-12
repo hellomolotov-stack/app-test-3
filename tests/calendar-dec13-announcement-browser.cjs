@@ -130,7 +130,9 @@ const date = '2026-12-13';
         assert.equal(writes[1].date, date);
         assert.equal(writes[1].original, '');
         await adminRow.click();
-        await people.getByText('Тестовый участник').waitFor();
+        await admin.locator('#admHikeWait').getByText('Тестовый участник').waitFor();
+        assert.equal(await people.getByText('Тестовый участник').count(), 0);
+        assert.equal(await admin.locator('#admBookedCount').textContent(), ' · 0');
         await admin.locator('.adm-close').click();
         await page.evaluate(() => window.resetFixture());
 

@@ -9078,3 +9078,8 @@ button.rd-pass-meeting { cursor: pointer; }
 @media (max-width: 380px) {
     .floating-sheet-buttons.is-hike-registration:has(.next-hike-toggle) { padding: 8px; }
 }
+
+.adm-roster-title { margin: 22px 0 9px; font-size: 17px; font-weight: 750; letter-spacing: -.02em; }
+.adm-roster-title span { color: var(--yellow); }
+#admNextHike .adm-person, #admPeople .adm-person { align-items: center; cursor: default; }
+#admNextHike .adm-link, #admPeople .adm-link { max-width: 46%; }

@@ -51,6 +51,15 @@ global.fetch = async (url, opts) => {
         if (opts.method === 'PUT') storage[key] = JSON.parse(opts.body);
         return Response.json(storage[key] || null);
     };
+    const { ADMIN_IDS } = require('../api/tg-auth');
+    storage.nextHike = answers;
+    storage['hikeParticipants/' + source] = data['hikeParticipants/' + source];
+    const query = { action: 'next_hike_list', date: source };
+    const { rows } = await handle({ id: ADMIN_IDS[0] }, query, { json: obj => obj });
+    assert.deepEqual(rows.map(row => row.id), ['1', '2', '4', '5', '6']);
+    assert.equal(rows[0].sent, true);
+    assert.equal(rows[1].notify, false);
+    await handle({ id: ADMIN_IDS[1] }, query, { status(n) { assert.equal(n, 403); return this; }, json() {} });
     const call = choice => handle({ id: 8 }, { date: source, action: 'next_hike', choice }, { json: obj => obj.status });
     assert.equal(await call('skip'), 'skip');
     assert.equal(await call('notify'), 'notify');
