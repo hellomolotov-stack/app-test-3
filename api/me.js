@@ -89,6 +89,7 @@ async function registration(action, user, date, res) {
             if (!isMember && !yes(hike.city) && !yes(hike.book_club)) return res.status(403).json({ error: 'card required', code: 'CARD_REQUIRED' });
             patch = {
                 [`hikeParticipants/${date}/${id}`]: { userId: user.id, name: user.first_name || '', photoUrl: user.photo_url || null, timestamp: { '.sv': 'timestamp' } },
+                [`nextHike/${id}/${date}`]: null,
                 [`userRegistrations/${id}/${date}`]: true,
             };
         } else {
@@ -148,6 +149,7 @@ module.exports = async (req, res) => {
     const user = verifyInitData(String((body && body.initData) || ''), botToken);
     if (!user || !user.id) return res.status(401).json({ error: 'bad initData' });
 
+    if (['next_hike', 'next_hike_list', 'next_hike_open'].includes(body.action)) return require('../lib/next-hike').handle(user, body, res);
     if (body.action === 'hike_intent' || body.action === 'hike_intent_participants') return hikeIntent(user, body, res);
 
     if (body?.action === 'soloRoutes' || body?.action === 'soloDownload') {

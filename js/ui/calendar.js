@@ -1,4 +1,5 @@
-import { canAnswerHikeIntent, mountHikeIntent, fillParticipantHikeIntents } from './hike-intent.js';
+import { mountNextHike } from './next-hike.js';
+import { canAnswerHikeIntent, fillParticipantHikeIntents } from './hike-intent.js';
 import { setUiCopy } from './copy-editor.js';
 // js/ui/calendar.js – финальная версия (городские события: запись для владельцев карт, баннеры для гостей)
 import { bookingNotOpen, opensPhrase } from '../booking-opens.js';
@@ -2859,14 +2860,16 @@ function renderSwipeControl({ isBooked, isGuest, hike, accentColor }) {
             setUiCopy(hint, paymentPhase === 'creating' ? ["copy_28afaba873407aa3b10c", 'готовим оплату'] : ["copy_4752eb37055c886b031c", 'ожидаем оплату']);
         } else if (!isBooked) {
             const availableLeft = thumbLeftPos + thumbW + GAP_BETWEEN;
-            const availableRight = trackW - EDGE_PADDING;
+            const compact = track.parentElement?.classList.contains('is-hike-registration');
+            const availableRight = trackW - (compact ? 12 : EDGE_PADDING);
+            const label = compact && trackW < 305 ? '› сдвинь для записи' : hintTextUnbooked;
             const hintWidth = Math.max(0, availableRight - availableLeft);
             hint.style.left = availableLeft + 'px';
             hint.style.right = 'auto';
             hint.style.width = hintWidth + 'px';
-            hint.style.justifyContent = subUnbooked ? 'center' : 'flex-end';
-            if (subUnbooked) hint.innerHTML = `<span class="sw-two"><span>${hintTextUnbooked}</span><small class="${isGuest ? 'is-price' : 'is-card'}">${subUnbooked}</small></span>`;
-            else hint.textContent = hintTextUnbooked;
+            hint.style.justifyContent = subUnbooked || compact ? 'center' : 'flex-end';
+            if (subUnbooked) hint.innerHTML = `<span class="sw-two"><span>${label}</span><small class="${isGuest ? 'is-price' : 'is-card'}">${subUnbooked}</small></span>`;
+            else hint.textContent = label;
         } else {
             const availableRight = thumbLeftPos - GAP_BETWEEN;
             const availableLeft = EDGE_PADDING;
@@ -3145,7 +3148,7 @@ function updateFloatingSheetButtons() {
     const isCompletedToday = !isInactive && !isPlaceholder && timing.isCompletedToday;
     const isClosedRegistration = !isPast && !isInactive && !isPlaceholder && timing.isClosed && !isCompletedToday;
 
-    const hikeIntent = container.querySelector('.hike-intent');
+    const previousNext = container.querySelector('.next-hike-toggle');
     container.innerHTML = '';
     container.classList.remove('has-plates', 'is-hike-registration');
     // анонс без записи: вместо записи – «сообщить об открытии записи» (лист ожидания)
@@ -3463,6 +3466,7 @@ function updateFloatingSheetButtons() {
     }
 
 
+    const offerNext = !isBooked && !isCity && !isBookClub && !isSoldOut && !hasInvite && canAnswerHikeIntent(state.user);
     // «уже идут N» показываем от 5 записавшихся: 1–4 человека выглядят как «никто не идёт»
     // владельцам карты показываем только «уже записано N», пока они сами не записались
     if (!isSoldOut && !hasInvite && bookedCount >= 5 && (!hasCard || !isBooked)) {
@@ -3473,7 +3477,7 @@ function updateFloatingSheetButtons() {
         chip.className = 'spots-counter-chip';
         if (hasCard || spotsLeft > 3) {
             const w = bookedCount === 1 ? 'человек' : bookedCount < 5 ? 'человека' : 'человек';
-            chip.innerHTML = `⛰️ уже записано <strong>${bookedCount}</strong> ${w}`;
+            chip.innerHTML = offerNext ? `⛰️ <strong>${bookedCount}</strong> идут` : `⛰️ уже записано <strong>${bookedCount}</strong> ${w}`;
         } else {
             const w = getPlaceWord(spotsLeft);
             chip.innerHTML = spotsLeft > 0
@@ -3484,9 +3488,6 @@ function updateFloatingSheetButtons() {
         container.prepend(chipRow);
     }
 
-    if (!isCity && !isBookClub && canAnswerHikeIntent(state.user)) {
-        mountHikeIntent(container, hike.date, hikeIntent);
-    }
     const swipeControl = renderSwipeControl({ isBooked, isGuest, hike, accentColor });
     if (swipeControl) {
         if (!isBooked && !isCity && !isBookClub) container.classList.add('is-hike-registration');
@@ -3498,6 +3499,7 @@ function updateFloatingSheetButtons() {
             n.addEventListener('click', () => { haptic(); log('слайдер: с картой без билетов', true, state.user); import('./card-sheet.js').then(m => m.openCardSheet({ source: 'слайдер записи' })); });
             container.appendChild(n);
         }
+        if (offerNext) mountNextHike(container, hike.date, previousNext);
         container.style.pointerEvents = 'auto';
         return;
     }

@@ -14,7 +14,7 @@ import { isRedesign } from '../redesign.js';
 import { loadClubContent, applyClubContent, saveClubContent } from '../club-content.js';
 import { renderAdmissionAdmin } from './admission-admin.js';
 import { renderAchievementsAdmin } from './achievements-admin.js';
-import { fetchWithTimeout } from '../net.js';
+import { meCall, fetchWithTimeout } from '../net.js';
 import { isAdminUser } from './admin-entry.js';
 import { moscowDateKey } from '../hike-timing.js';
 import { withCalendarAnnouncement } from './calendar-announcement.js';
@@ -1242,6 +1242,7 @@ function renderEditor(body) {
         <div class="adm-error" id="admSaveError" hidden></div>
         ${d.original && !d.announcementOnly && d.original <= todayStr() && !d.city && !d.book_club ? '<button class="adm-ghost adm-ach-grant" id="admAchGrant">🏅 выдать ачивку участникам</button>' : ''}
         ${d.original && !d.announcementOnly ? `<div class="adm-label">участники</div><div id="admPeople" class="adm-hint">загружаю…</div>
+            <div id="admNextHike" class="adm-hint"></div>
             <button class="adm-delete" id="admDelete">🗑 удалить событие полностью</button>` : ''}`;
 
     body.querySelector('.adm-back').addEventListener('click', () => { haptic(); view = { tab: 'hikes' }; render(); });
@@ -1316,6 +1317,15 @@ function renderEditor(body) {
                 else showMap();
             });
         } else showMap();
+    }
+    const next = body.querySelector('#admNextHike');
+    if (next && !d.city && !d.book_club && state.user?.username?.toLowerCase() === 'maxmolotov') {
+        next.textContent = 'загружаю отметки…';
+        meCall('next_hike_list', { date: d.original }).then(({ rows }) => {
+            const total = rows.filter(r => r.notify).length;
+            next.innerHTML = `<details><summary>в другой раз · ${rows.length} / попросили напомнить · ${total}</summary>` +
+                rows.map(r => `<p>${esc(r.name)} ${r.username ? '@' + esc(r.username) : esc(String(r.id))}${r.sent ? ' · отправлено' : r.notify ? ' · напомнить' : ''}</p>`).join('') + '</details>';
+        }).catch(() => { next.textContent = 'не удалось загрузить отметки'; });
     }
     if (d.original) loadPeople(body.querySelector('#admPeople'), d.original);
 }
@@ -1531,6 +1541,9 @@ async function saveHike() {
                 textChanged || moved ? d.booking_text : undefined,
                 btnChanged || moved ? d.booking_btn : undefined);
         const res = await adminCall('adminSaveHike', { date: d.date, original_date: d.announcementOnly ? '' : d.original, fields: JSON.stringify(fields) });
+        if (!opensAt && fields.title && !fields.city && !fields.cancelled) {
+            meCall('next_hike_open', { date: d.date }, 30000).catch(() => {}); // повторит ежедневная проверка
+        }
         // Firebase-подписка обновит хайки сама; подставляем локально, чтобы список сразу был свежим
         if (fields.route_id && templates) templates[fields.route_id] = { ...fields, from_date: d.date };
         const base = state.hikesData?.[d.original] || {};

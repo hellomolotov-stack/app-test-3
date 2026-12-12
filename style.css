@@ -9044,3 +9044,27 @@ button.rd-pass-meeting { cursor: pointer; }
 .hike-intent-answer[hidden],
 .hike-intent-message[hidden] { display: none; }
 .participant-dropdown.has-hike-intent { min-width: min(215px, calc(100vw - 48px)); }
+
+.floating-sheet-buttons.is-hike-registration:has(.next-hike-row) {
+    width: min(358px, calc(100vw - 48px));
+    max-width: calc(100vw - 48px);
+}
+.is-hike-registration:has(.next-hike-row) .swipe-track { max-width: 100%; }
+.next-hike-row { display: flex; width: 100%; align-items: center; justify-content: center; gap: 6px; }
+.next-hike-row .spots-counter-chip { padding: 9px 12px; white-space: nowrap; }
+.next-hike-toggle, .next-hike-details button {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+    min-height: 42px; padding: 6px 14px; border-radius: 26px;
+    color: #c5e1fa; background: #89bfff10; border: 1px solid #95caff36;
+}
+.spots-counter-chip + .next-hike-toggle { flex: 1; }
+.next-hike-toggle.is-saved { color: var(--yellow); }
+.next-hike-details { width: 100%; padding: 4px; text-align: center; }
+.next-hike-details p { color: #ddd; font-size: 14px; line-height: 1.35; margin: 0 4px 10px; }
+.next-hike-details button { width: 100%; margin-top: 6px; color: white; }
+.next-hike-details .next-primary { color: black; background: var(--yellow); }
+@media (max-width: 380px) {
+    .next-hike-row .spots-counter-chip, .next-hike-toggle { font-size: 12px; padding-inline: 6px; gap: 3px; }
+    .floating-sheet-buttons.is-hike-registration:has(.next-hike-row) { padding: 8px; }
+}
