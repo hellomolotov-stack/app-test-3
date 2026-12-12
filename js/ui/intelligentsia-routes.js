@@ -6,7 +6,7 @@ import { setRouteFavorite } from '../firebase.js';
 import { isRouteFavoritesPilotUser } from '../lumen/config.js';
 import { INTELLIGENTSIA_ROUTES as ROUTE_DATA } from './intelligentsia-routes-data.js';
 import { EXTRA_INTELLIGENTSIA_ROUTES } from './intelligentsia-routes-extra-data.js';
-import { ROUTE_DESCRIPTIONS } from './intelligentsia-routes-catalog.js';
+import { ROUTE_DESCRIPTIONS, routeTravelSegments } from './intelligentsia-routes-catalog.js';
 import { ensureMapLibre } from './maplibre-loader.js';
 
 // Карту показываем только когда рельеф и снимки уже загрузились: иначе при входе
@@ -55,9 +55,14 @@ const DEFAULT_ROUTES = ROUTE_ORDER.map(id => ROUTES_BY_ID.get(id)).filter(Boolea
 
 function applyRouteTracks(routes) {
     return routes.map(route => {
-        const segments = state.catalogRouteTracks?.[route.id];
-        if (!segments?.length) return route;
-        return normaliseRoute({ ...route, segments, bounds: null, pointCount: 0, finishSegment: undefined, replacedTrack: true });
+        const override = state.catalogRouteTracks?.[route.id];
+        const source = override?.length ? override : route.segments;
+        const segments = routeTravelSegments(route.id, source);
+        if (!override?.length && segments === source) return route;
+        return normaliseRoute({
+            ...route, segments, bounds: null, pointCount: 0,
+            ...(override?.length ? { finishSegment: undefined, replacedTrack: true } : {})
+        });
     }).sort(sortRoutesWestToEast);
 }
 

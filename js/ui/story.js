@@ -152,7 +152,8 @@ export async function drawStory(hike, { colorful = false, footer = true } = {}) 
     lines.forEach(l => { ctx.fillText(l, PAD, y); y += size * 1.02; });
 
     // 5. вершина · набор · путь
-    const km = Number(String(hikeTags(hike).join(' ').match(/(\d+(?:[.,]\d+)?)\s*км/)?.[1] || '').replace(',', '.')) || stats?.km;
+    const taggedKm = Number(String(hikeTags(hike).join(' ').match(/(\d+(?:[.,]\d+)?)\s*км/)?.[1] || '').replace(',', '.'));
+    const km = hike.route_id === 'kush-kaya' ? (stats?.km || taggedKm) : (taggedKm || stats?.km);
     const cells = [
         Number.isFinite(stats?.peak) ? ['вершина', `${fmt(stats.peak)} м`] : null,
         Number.isFinite(stats?.gain) ? ['набор', `↗ ${fmt(stats.gain)} м`] : null,

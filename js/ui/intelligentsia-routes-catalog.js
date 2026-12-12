@@ -10,3 +10,14 @@ export const ROUTE_DESCRIPTIONS = {
     evrejskaya: 'новый маршрут интеллигенции, на котором вместо узких троп широкая дорога. вместо мелькающих по пути деревьев виден целый лес. по пути большое озеро и огромная гора Шаан-Кая, выступающая, как в фильме Король лев. это только начало. дальше мы поднимаемся на плато Ай-Петри, с которого всё то большое, что ты видел ранее оказывается прямо на твоей ладони',
     'kush-kaya': 'новый маршрут интеллигенции? ага. тропа к той самой невероятной треугольной скале, которую ты видишь слева от второго тоннеля по пути в Севастополь. проезжал её тысячу раз, но ни разу на ней не был? завязывай шнурки. в это воскресенье твоему взгляду будет куда улететь. ногам – будет что под собой ощутить. а страху высоты – будет, что преодолеть'
 };
+
+// Куш-Кая: открытый каталожный трек описывает путь до разворота.
+export function routeTravelSegments(routeId, segments) {
+    if (routeId !== 'kush-kaya' || segments.length !== 1) return segments;
+    const [outbound] = segments;
+    if (outbound.length < 2) return segments;
+    const [startLat, startLon] = outbound[0];
+    const [endLat, endLon] = outbound.at(-1);
+    if (Math.hypot(endLat - startLat, endLon - startLon) < 0.001) return segments;
+    return [outbound.concat(outbound.slice(0, -1).reverse())];
+}

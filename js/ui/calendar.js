@@ -31,6 +31,7 @@ import { setLumenContext } from './lumen.js';
 import { isRedesign, isV2 } from '../redesign.js';
 import { INTELLIGENTSIA_ROUTES } from './intelligentsia-routes-data.js';
 import { getIntelligentsiaRouteTrack } from './intelligentsia-routes.js';
+import { routeTravelSegments } from './intelligentsia-routes-catalog.js';
 import { bookHike, cancelHike, bookingErrorText } from '../registration.js';
 import { rememberCardPayment } from './payment-return.js';
 import { fetchServerStatus, withTimeout, fetchWithTimeout } from '../net.js';
@@ -1338,7 +1339,7 @@ function getHikeTrackRaw(hike) {
     if (hike.route_id) {
         // Явная замена GPX доступна до загрузки полного каталога.
         const segments = state.catalogRouteTracks?.[hike.route_id];
-        if (segments?.length) return { loop: true, segments, replacedTrack: true };
+        if (segments?.length) return { loop: true, segments: routeTravelSegments(hike.route_id, segments), replacedTrack: true };
         const byId = catalogRouteTrack(findCatalogRoute({ route_id: hike.route_id }));
         if (byId) return byId;
     }
