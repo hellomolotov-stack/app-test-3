@@ -1,80 +1,61 @@
 import { meCall } from '../net.js';
 
-const bell = '<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0c0 5 2 6 2 7H3c0-1 2-2 2-7M10 21h4"/></svg>';
+const bell = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0c0 5 2 6 2 7H3c0-1 2-2 2-7M10 21h4"/></svg>';
+
+function notice(text) {
+    document.querySelector('.next-hike-notice')?.remove();
+    const el = document.createElement('div');
+    el.className = 'next-hike-notice';
+    el.setAttribute('role', 'status');
+    el.textContent = text;
+    document.body.append(el);
+    setTimeout(() => el.remove(), 4500);
+}
 
 export function mountNextHike(panel, date, previous) {
-    const chip = panel.querySelector('.spots-counter-chip');
-    const row = chip?.parentElement || document.createElement('div');
-    row.className = 'next-hike-row';
-    row.style.cssText = '';
-    if (!chip) panel.prepend(row);
     if (previous?.dataset.date === date) {
-        row.append(previous);
-        panel.append(previous.details);
+        panel.append(previous);
         return;
     }
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'next-hike-toggle';
     button.dataset.date = date;
-    button.setAttribute('aria-expanded', 'false');
-    const details = document.createElement('div');
-    button.details = details;
-    details.className = 'next-hike-details';
-    details.hidden = true;
-    details.setAttribute('aria-live', 'polite');
-    row.append(button);
-    panel.append(details);
-    let status = '', busy = false, error = false;
-    function action(text, task, primary = false) {
-        const el = document.createElement('button');
-        el.type = 'button';
-        el.textContent = text;
-        el.onclick = task;
-        if (primary) el.className = 'next-primary';
-        details.append(el);
-    }
+    panel.append(button);
+    let status = '', error = false;
+
     function render() {
-        button.innerHTML = status === 'notify' ? '✓ напомним' : status === 'sent' ? '✓ отправлено'
-            : status === 'skip' ? '✓ пойду в другой раз' : bell + 'пойду в другой раз';
-        button.classList.toggle('is-saved', !!status);
-        details.replaceChildren();
-        const p = document.createElement('p');
-        details.append(p);
-        if (busy) { p.textContent = 'секунду…'; return; }
-        if (error) {
-            p.textContent = 'не удалось проверить отметку';
-            action('обновить', () => sync());
-            return;
-        }
-        if (status === 'notify') {
-            p.textContent = 'напишем один раз в Телеграм, когда откроется запись на следующий хайк';
-            action('отключить напоминание', () => sync('skip'));
-        } else if (status === 'sent') {
-            p.textContent = 'напоминание уже отправлено';
-        } else {
-            p.textContent = 'сообщить в Телеграм об открытии записи на следующий хайк?';
-            action('напомнить о записи', () => sync('notify'), true);
-        }
-        action(status ? (status === 'notify' ? 'убрать отметку и напоминание' : 'убрать отметку') : 'просто отметить, что не могу',
-            () => sync(status ? null : 'skip'));
+        const on = status === 'notify';
+        button.innerHTML = error ? 'повторить проверку напоминания' : on ? '✓ напоминание включено'
+            : status === 'sent' ? '✓ напоминание отправлено' : bell + 'пойду в следующий раз';
+        button.setAttribute('aria-pressed', String(on));
+        button.setAttribute('aria-label', error || status === 'sent' ? button.textContent :
+            on ? 'отключить напоминание' : 'пойду в следующий раз, напомнить об открытии записи');
+        button.disabled = !error && status === 'sent';
     }
-    function toggle() {
-        details.hidden = !details.hidden;
-        button.setAttribute('aria-expanded', String(!details.hidden));
-    }
+
     async function sync(choice) {
-        if (busy) return;
-        busy = true;
-        render();
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
         try {
             const result = await meCall('next_hike', { date, choice }, 12000);
             status = result.status;
             error = false;
-            if (choice !== undefined && !details.hidden) { toggle(); button.focus({ preventScroll: true }); }
-        } catch { error = true; }
-        finally { busy = false; render(); }
+            if (choice !== undefined && button.isConnected) {
+                notice(status === 'notify'
+                    ? 'сообщим в Телеграм, когда откроется запись на следующий хайк'
+                    : 'напоминание отключено');
+            }
+        } catch {
+            error = true;
+            if (choice !== undefined && button.isConnected) notice('не удалось подтвердить изменение');
+        } finally {
+            button.removeAttribute('aria-busy');
+            render();
+        }
     }
-    button.onclick = toggle;
+
+    button.onclick = () => sync(error ? undefined : status === 'notify' ? null : 'notify');
+    render();
     sync();
 }
