@@ -1296,6 +1296,11 @@ function renderEditor(body) {
         d.tags = d.tags.trim() ? d.tags.replace(/^([^,]*)(,|$)/, `$1, ${km}$2`) : km;
         render();
     });
+    const startTimeInput = body.querySelector('[data-k="start_time"]');
+    startTimeInput.addEventListener('blur', () => {
+        const time = normalizeHikeStartTime(startTimeInput.value);
+        if (time !== null) startTimeInput.value = d.start_time = time;
+    });
     body.querySelector('#admSave').addEventListener('click', saveHike);
     const mapEl = body.querySelector('#admMap');
     if (mapEl) {
@@ -1463,12 +1468,21 @@ async function deleteHike() {
     }
 }
 
+function normalizeHikeStartTime(value) {
+    const text = value.trim();
+    if (!text) return '';
+    const match = /^(\d{1,2}):?(\d{2})$/.exec(text);
+    if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) return null;
+    return `${match[1].padStart(2, '0')}:${match[2]}`;
+}
+
 async function saveHike() {
     const d = draft;
     const errEl = root.querySelector('#admSaveError');
     if (errEl) errEl.hidden = true;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return showSaveError('укажите дату');
-    if (d.start_time && !/^\d{1,2}:\d{2}$/.test(d.start_time.trim())) return showSaveError('время – в формате 12:00');
+    const startTime = normalizeHikeStartTime(d.start_time);
+    if (startTime === null) return showSaveError('укажите время от 00:00 до 23:59, например 13:00 или 1300');
     const clash = state.hikesData && state.hikesData[d.date];
     if (d.announcementOnly && d.date !== d.original) return showSaveError('дата анонса не меняется: на неё подписались участники');
     if (d.announcementOnly && d.booking_opens && !d.title.trim()) return showSaveError('чтобы назначить открытие записи, укажите название хайка');
@@ -1486,7 +1500,7 @@ async function saveHike() {
         title: d.title.trim(),
         // эмоджи у события с названием храним для городских событий и для «🌧️ дата перенесена»
         emoji: (!d.title.trim() || d.city || /🌧/.test(d.emoji || '')) ? (d.emoji || '') : '',
-        start_time: d.start_time.trim(),
+        start_time: startTime,
         tags: d.tags.split(',').map(t => t.trim()).filter(Boolean),
         feature_tags: (d.feature_tags || '').split(',').map(t => t.trim()).filter(Boolean),
         image: d.image.trim(),
