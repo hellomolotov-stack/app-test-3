@@ -22,30 +22,32 @@ const TILES = [
 export function foodHomeEnabled() {
     return state.userCard?.status === 'active';
 }
-// подписанный ID карты – для следующего шага (скидка в обычной корзине); пока только прикладываем к ссылке
-let cardToken = '';
+// Один предварительный запрос, затем новый билет для каждого перехода.
+let cardRequest;
 function prefetchCardToken() {
-    if (cardToken || state.userCard?.status !== 'active') return;
-    fetchWithTimeout('/api/dc-loyalty', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'app_card', initData: window.Telegram?.WebApp?.initData || '' }) })
+    if (state.userCard?.status !== 'active') return Promise.resolve(null);
+    if (cardRequest && Date.now() - cardRequest.started < 240000) return cardRequest.promise;
+    const request = { started: Date.now() };
+    request.promise = fetchWithTimeout('/api/dc-loyalty', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'app_shop_card', initData: window.Telegram?.WebApp?.initData || '' }) })
         .then(r => r.ok ? r.json() : null)
-        .then(b => { const m = /start=(dc1_\d{1,16}_[A-Za-z0-9_-]{28})$/.exec(b?.url || ''); if (m) cardToken = m[1]; })
-        .catch(() => {});
+        .then(data => data?.ticket || /start=(dc1_\d{1,16}_[A-Za-z0-9_-]{28})$/.exec(data?.url || '')?.[1] || null)
+        .catch(() => null)
+        .then(token => { if (!token && cardRequest === request) cardRequest = undefined; return token; });
+    cardRequest = request;
+    return request.promise;
 }
 
-function shopLink(path, params = {}) {
-    // через наш переходник: Telegram может отбросить #card у внешней ссылки (09.11)
-    const q = new URLSearchParams({ p: path, ...params, utm_source: 'intelligentsia', utm_medium: 'app', utm_campaign: 'food_home' });
-    if (cardToken) q.set('c', cardToken);
-    return `https://app-test-3-delta.vercel.app/assets/dc/go.html?${q}`;
-}
-// открыть магазин: если номер карты ещё не пришёл – подождать его (до 2,5 с), чтобы скидка не потерялась
 async function openShop(path, params, action) {
-    if (!cardToken && state.userCard?.status === 'active') {
-        prefetchCardToken();
-        for (let i = 0; i < 25 && !cardToken; i++) await new Promise(r => setTimeout(r, 100));
-    }
-    openLink(shopLink(path, params), action, false);
+    const pending = prefetchCardToken();
+    if (cardRequest?.promise === pending) cardRequest = undefined;
+    let timer;
+    const card = await Promise.race([pending, new Promise(resolve => { timer = setTimeout(resolve, 2500); })]);
+    clearTimeout(timer);
+    // Telegram can discard the fragment on a direct external link.
+    const query = new URLSearchParams({ p: path, ...params, utm_source: 'intelligentsia', utm_medium: 'app', utm_campaign: 'food_home' });
+    if (card) query.set('c', card);
+    openLink(`https://app-test-3-delta.vercel.app/assets/dc/go.html?${query}`, action, false);
 }
 
 const rub = n => `${Math.round(n).toLocaleString('ru-RU')} ₽`;

@@ -148,3 +148,27 @@ test('order notices: verified Telegram profile and actual receiving method, esca
  await send({...order,number:'93',fulfillment:'hike',total:10000});
  assert.match(sent.at(-1),/Получить на хайке/); assert.match(sent.at(-1),/1 заказ на 100 ₽/);
 });
+
+test('store links expire, stay separate from the cashier QR, and bind to one cart', async () => {
+    const storeKey = 'c'.repeat(40);
+    const api = setup({ DC_LOYALTY_MODE: 'live', DC_STORE_KEY: storeKey, DC_ONLINE_ENABLED: '1' });
+    api.deps.verifyInitData = data => data === 'verified' ? { id: actor } : null;
+    api.deps.webTickets = () => api.deps.store();
+    const issue = () => api.request({ action: 'app_shop_card', initData: 'verified' }, {});
+    assert.match((await issue()).body.url, /start=dc1_/);
+    api.deps.env.DC_WEB_HANDOFF_ENABLED = '1';
+    const ticketResponse = await issue();
+    assert.equal(ticketResponse.code, 200);
+    assert.match(ticketResponse.body.ticket, /^dw1_/);
+    assert.equal(ticketResponse.body.url, undefined);
+    const qr = await api.request({ action: 'app_card', initData: 'verified' }, {});
+    assert.match(qr.body.url, /start=dc1_/);
+    const command = { action: 'redeem_shop_card', actor: '0', ticket: ticketResponse.body.ticket, session: 'a'.repeat(64) };
+    const headers = { 'x-dc-store-key': storeKey };
+    assert.equal((await api.request(command, {})).code, 401);
+    assert.equal((await api.request(command, headers)).body.card, signCard(actor, signing));
+    assert.equal((await api.request(command, headers)).body.card, signCard(actor, signing));
+    assert.equal((await api.request({ ...command, session: 'b'.repeat(64) }, headers)).body.error, 'web_ticket_already_used');
+    api.deps.now = () => (ticketResponse.body.expiresAt + 1) * 1000;
+    assert.equal((await api.request(command, headers)).body.error, 'expired_web_ticket');
+});

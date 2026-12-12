@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Хайкинг бокс – клуб «Интеллигенция»
  * Description: Заказы из приложения клуба: получение на хайке, скидка по карте интеллигента (10% до 15 000 ₽ в месяц, сверх 5%).
- * Version: 0.5.2
+ * Version: 0.5.3
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  * License: GPL-2.0-or-later
@@ -25,6 +25,7 @@ final class HI_Club_Checkout {
     const LOYALTY_API = 'https://app-test-3-delta.vercel.app/api/dc-loyalty';
     // Адрес API можно сменить в настройках: сервер магазина не всегда достаёт до Vercel напрямую (посредник клуба).
     const LOYALTY_API_URL = 'hi_club_api_url';
+    const SHORT_LINKS_ONLY = 'hi_club_short_links_only';
     const CARD_FEE = 'Скидка по карте интеллигента';
     const QUOTE = 'hi_club_card_quote';
     // Карта из ссылки каталога (приложение → любая страница магазина): отдельно от клубного контекста хайка
@@ -274,6 +275,17 @@ final class HI_Club_Checkout {
         if (self::scalar($data, 'kind') === 'catalog') {
             // Обычные покупки из каталога: запоминаем только карту; доставку, способ получения и корзину не трогаем.
             $token = self::scalar($data, 'card');
+            $web_ticket = preg_match('/^dw1_\d{1,16}_\d{10}_[a-f0-9]{32}_[A-Za-z0-9_-]{43}$/D', $token);
+            if (!$web_ticket && get_option(self::SHORT_LINKS_ONLY, 'off') === 'on') {
+                throw new Exception('Открой магазин из приложения ещё раз, чтобы обновить ссылку на скидку.');
+            }
+            if ($web_ticket) {
+                $customer = $session->get_customer_id();
+                if (!$customer) throw new Exception('Корзина недоступна. Обнови страницу магазина.');
+                $exchange = self::api(array('action' => 'redeem_shop_card', 'ticket' => $token,
+                    'session' => hash_hmac('sha256', (string) $customer, wp_salt('auth'))));
+                $token = self::scalar($exchange ?? array(), 'card');
+            }
             if (!preg_match('/^dc1_\d{1,16}_[A-Za-z0-9_-]{28}$/D', $token)) throw new Exception('Карта не распознана. Открой магазин из приложения ещё раз.');
             $session->set(self::CATALOG, array('card' => $token, 'expires' => time() + 7200));
             $session->__unset(self::QUOTE);
@@ -288,6 +300,9 @@ final class HI_Club_Checkout {
         }
         $card = self::scalar($data, 'card');
         $prev = self::context();
+        if ($card !== '' && get_option(self::SHORT_LINKS_ONLY, 'off') === 'on') {
+            throw new Exception('Открой бокс из приложения ещё раз, чтобы обновить ссылку на скидку.');
+        }
         if (!preg_match('/^dc1_\d{1,16}_[A-Za-z0-9_-]{28}$/D', $card)) $card = $prev && !empty($prev['card']) ? $prev['card'] : self::catalog_card();
         $context = array(
             'source' => 'intelligentsia', 'pilot' => true, 'expires' => time() + 7200,
@@ -688,12 +703,28 @@ final class HI_Club_Checkout {
     // Ссылка из приложения несёт #card=…: на любой странице магазина один раз отправляем карту в сессию корзины (Store API).
     public static function catalog_script() {
         if (is_admin() || !self::loyalty_enabled()) return;
-        echo "<script>(function(){var m=/[#&]card=(dc1_\\d{1,16}_[A-Za-z0-9_-]{28})/.exec(location.hash);if(!m||document.getElementById('hi-root'))return;"
-            . "try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}"
-            . "try{if(sessionStorage.getItem('hiCard')===m[1])return}catch(e){}"
-            . "fetch('/wp-json/wc/store/v1/cart',{credentials:'same-origin',cache:'no-store'}).then(function(r){var n=r.headers.get('Nonce');if(!n)throw 0;"
-            . "return fetch('/wp-json/wc/store/v1/cart/extensions',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Nonce:n},body:JSON.stringify({namespace:'hiking-club',data:{source:'intelligentsia',pilot:'1',kind:'catalog',card:m[1]}})})})"
-            . ".then(function(r){if(r.ok){try{sessionStorage.setItem('hiCard',m[1])}catch(e){}}}).catch(function(){});})();</script>";
+        echo <<<'HTML'
+<script>(function () {
+    var hash = new URLSearchParams(location.hash.slice(1));
+    var card = hash.get('card') || '';
+    var ticket = /^dw1_\d{1,16}_\d{10}_[a-f0-9]{32}_[A-Za-z0-9_-]{43}$/.test(card);
+    if (!ticket && (!/^dc1_\d{1,16}_[A-Za-z0-9_-]{28}$/.test(card) || document.getElementById('hi-root'))) return;
+    hash.delete('card');
+    try { history.replaceState(null, '', location.pathname + location.search + (hash.size ? '#' + hash : '')); } catch (e) {}
+    try { if (!ticket && sessionStorage.getItem('hiCard') === card) return; } catch (e) {}
+    window.hiWebCard = fetch('/wp-json/wc/store/v1/cart', { credentials: 'same-origin', cache: 'no-store' }).then(function (response) {
+        var nonce = response.headers.get('Nonce');
+        if (!nonce) return false;
+        return fetch('/wp-json/wc/store/v1/cart/extensions', {
+            method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Nonce: nonce },
+            body: JSON.stringify({ namespace: 'hiking-club', data: { source: 'intelligentsia', pilot: '1', kind: 'catalog', card: card } })
+        }).then(function (response) {
+            if (response.ok && !ticket) { try { sessionStorage.setItem('hiCard', card); } catch (e) {} }
+            return response.ok;
+        });
+    }).catch(function () { return false; });
+})();</script>
+HTML;
     }
 
     public static function package_name($name, $index, $package) {
@@ -721,8 +752,8 @@ final class HI_Club_Checkout {
 
     public static function enqueue() {
         if (!function_exists('is_checkout') || !is_checkout() || is_order_received_page() || !self::context()) return;
-        wp_enqueue_script('hi-club-checkout', plugins_url('checkout.js', __FILE__), array('jquery'), '0.5.2', true);
-        wp_enqueue_style('hi-club-checkout', plugins_url('checkout.css', __FILE__), array(), '0.5.2');
+        wp_enqueue_script('hi-club-checkout', plugins_url('checkout.js', __FILE__), array('jquery'), '0.5.3', true);
+        wp_enqueue_style('hi-club-checkout', plugins_url('checkout.css', __FILE__), array(), '0.5.3');
     }
 
     // Explicit support view: read existing session/cache only; never request a quote here.
@@ -777,6 +808,7 @@ final class HI_Club_Checkout {
             $mode = self::scalar($_POST, 'hi_club_mode') === 'pilot' ? 'pilot' : 'off';
             update_option(self::OPTION, $mode, false);
             update_option(self::LOYALTY, self::scalar($_POST, 'hi_club_loyalty') === 'on' ? 'on' : 'off', false);
+            update_option(self::SHORT_LINKS_ONLY, self::scalar($_POST, 'hi_club_short_links_only') === 'on' ? 'on' : 'off', false);
             $key = trim(self::scalar($_POST, 'hi_club_loyalty_key'));
             if ($key !== '') update_option(self::LOYALTY_KEY, $key, false); // пустое поле – ключ не меняем
             update_option(self::FRONTEND, self::scalar($_POST, 'hi_club_frontend') === 'vercel' ? 'vercel' : 'local', false);
@@ -793,6 +825,8 @@ final class HI_Club_Checkout {
         echo '<p><label>Скидка <select name="hi_club_loyalty"><option value="off" ' . selected($loyalty, 'off', false) . '>Выключена</option><option value="on" ' . selected($loyalty, 'on', false) . '>Включена</option></select></label></p>';
         echo '<p><label>Ключ магазина <input type="password" name="hi_club_loyalty_key" autocomplete="off" placeholder="' . (get_option(self::LOYALTY_KEY, '') ? 'задан – оставьте пустым' : 'не задан') . '"></label></p>';
         echo '<p><label>Адрес API клуба <input type="url" name="hi_club_api_url" size="55" value="' . esc_attr((string) get_option(self::LOYALTY_API_URL, '')) . '" placeholder="' . esc_attr(self::LOYALTY_API) . '"></label><br><small>Пусто – прямой адрес Vercel. Сейчас используется: ' . esc_html(self::api_url()) . '</small></p>';
+        $short_links = get_option(self::SHORT_LINKS_ONLY, 'off');
+        echo '<p><label>Ссылки на скидку <select name="hi_club_short_links_only"><option value="off" ' . selected($short_links, 'off', false) . '>Совместимость со старыми ссылками</option><option value="on" ' . selected($short_links, 'on', false) . '>Только одноразовые ссылки</option></select></label></p>';
         $front = get_option(self::FRONTEND, 'local');
         echo '<h2>Конструктор бокса</h2><p><label>Откуда грузить страницу бокса <select name="hi_club_frontend"><option value="local" ' . selected($front, 'local', false) . '>Из плагина (с dietcakes)</option><option value="vercel" ' . selected($front, 'vercel', false) . '>С Vercel клуба</option></select></label></p>';
         submit_button('Сохранить режим', 'primary', 'hi_club_save');

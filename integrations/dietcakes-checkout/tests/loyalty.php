@@ -164,8 +164,26 @@ check('Ordinary shopper without card is untouched (970, no API)', local_total() 
 catalog_case(true, $CARD); $GLOBALS['api_reply'] = array('code' => 403, 'body' => array('error' => 'inactive_card')); WC()->cart->recalculate();
 check('Catalog card rejected by club: ordinary pickup 3% stays', count(fees_named(HI_Club_Checkout::CARD_FEE)) === 0);
 ob_start(); HI_Club_Checkout::catalog_script(); $js = ob_get_clean();
-check('Footer script reads #card= only and posts kind=catalog', strpos($js, 'kind:\'catalog\'') !== false && strpos($js, 'hi-root') !== false);
+check('Footer script reads #card= only and posts kind=catalog', strpos($js, 'kind: \'catalog\'') !== false && strpos($js, 'hi-root') !== false);
 catalog_case(false, null); ob_start(); HI_Club_Checkout::catalog_script(); check('Footer script silent when loyalty is off', ob_get_clean() === '');
+
+catalog_case(true, null);
+$GLOBALS['options'][HI_Club_Checkout::SHORT_LINKS_ONLY] = 'on';
+$catalog_request = array('source' => 'intelligentsia', 'pilot' => '1', 'kind' => 'catalog');
+try {
+    HI_Club_Checkout::set_context(array_merge($catalog_request, array('card' => $CARD)));
+    check('Legacy browser links rejected in strict mode', false);
+} catch (Exception $e) {
+    check('Legacy browser links rejected in strict mode', HI_Club_Checkout::catalog_card() === '');
+}
+$ticket = 'dw1_1_1900000000_' . str_repeat('a', 32) . '_' . str_repeat('b', 43);
+$GLOBALS['api_reply'] = array('code' => 200, 'body' => array('card' => $CARD));
+HI_Club_Checkout::set_context(array_merge($catalog_request, array('card' => $ticket)));
+$exchange = $GLOBALS['api_calls'][0]['body'];
+check('One-time link exchanges server-side with a pseudonymous cart binding', $exchange['action'] === 'redeem_shop_card' && $exchange['ticket'] === $ticket && preg_match('/^[a-f0-9]{64}$/D', $exchange['session']));
+check('Exchanged card becomes an ordinary server-side cart card', HI_Club_Checkout::catalog_card() === $CARD);
+HI_Club_Checkout::set_context(array('source' => 'intelligentsia', 'pilot' => '1', 'way' => 'pickup'));
+check('Box uses the exchanged card without a browser-supplied permanent card', HI_Club_Checkout::context()['card'] === $CARD);
 
 // ---- скидка по карте уходит в суммы позиций (а не отрицательной строкой): чек ЮKassa без нулевых позиций ----
 $o = new WC_Order();

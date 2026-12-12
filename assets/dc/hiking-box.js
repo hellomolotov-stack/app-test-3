@@ -98,10 +98,11 @@
   (function () { var h1 = $('hi-h1'); h1.innerHTML = '<span class="hi-pill hi-h1-pill">хайкинг бокс</span>'; if (route) { var rs = document.createElement('span'); rs.className = 'hi-h1-route'; rs.textContent = 'на хайк ' + (/^(?:по|на|в|к|через)\s/i.test(route) ? route : 'на ' + route); h1.appendChild(rs); } })();
   var hasCard = qs.get('card') === '1';
   // личный подписанный ID карты из приложения (после # – не уходит в адрес запроса); скидку по нему считает магазин с сервером клуба
+  var webTicket = /^dw1_\d{1,16}_\d{10}_[a-f0-9]{32}_[A-Za-z0-9_-]{43}$/.test(hq.get('card') || '');
   var cardToken = /^dc1_\d{1,16}_[A-Za-z0-9_-]{28}$/.test(hq.get('card') || '') ? hq.get('card') : '';
   // подписанный Telegram ID покупателя – бот клуба напишет ему про заказ (например, если он отменит участие в хайке)
   var tgRef = /^tg1_\d{1,16}_[A-Za-z0-9_-]{28}$/.test(hq.get('tg') || '') ? hq.get('tg') : '';
-  if (hasCard) { $('hi-card-note').textContent = cardToken ? 'скидка по карте рассчитывается при оформлении' : 'не удалось передать карту — открой бокс из приложения ещё раз'; $('hi-card-btn').hidden = true; }
+  if (hasCard) { $('hi-card-note').textContent = (cardToken || webTicket) ? 'скидка по карте рассчитывается при оформлении' : 'не удалось передать карту — открой бокс из приложения ещё раз'; $('hi-card-btn').hidden = true; }
   if (qs.get('custom') === '1') setTimeout(function () { $('hi-box').scrollIntoView({ behavior: 'smooth' }); }, 600);
 
   // в каждой категории можно выбрать несколько товаров: sel[бокс][категория] = [[id, количество], …]
@@ -784,6 +785,18 @@
   $('hi-cta').addEventListener('click', function () {
     var btn = this, msg = $('hi-msg');
     if (inventoryBusy || !inventoryReady || checkoutLocked || moreBusy) return;
+    if (webTicket) {
+      var confirmed = window.hiWebCard;
+      if (!confirmed) { msg.textContent = 'не удалось передать скидку — открой бокс из приложения ещё раз'; return; }
+      btn.disabled = true;
+      confirmed.then(function (ok) {
+        syncControls();
+        if (!ok) { msg.textContent = 'не удалось передать скидку — открой бокс из приложения ещё раз'; return; }
+        webTicket = false;
+        btn.click();
+      });
+      return;
+    }
     catalogPaused = true; inventoryBusy = true; syncControls();
     var items = [];
     allSel().forEach(function (x) { items.push([x[0], x[1]]); });

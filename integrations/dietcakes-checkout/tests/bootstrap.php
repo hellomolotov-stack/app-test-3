@@ -59,6 +59,7 @@ class LocalSession {
     function set($key, $value) { $this->values[$key] = $value; }
     function __unset($key) { unset($this->values[$key]); }
     function set_customer_session_cookie($value) {}
+    function get_customer_id() { return 'local-test-cart'; }
 }
 class LocalCart {
     public $base = 1000;
@@ -115,6 +116,7 @@ function wp_remote_post($url, $args) { $GLOBALS['api_calls'][] = array('url' => 
 function is_wp_error($v) { return $v instanceof WP_Error; }
 function wp_remote_retrieve_body($r) { return is_array($r) ? json_encode($r['body']) : ''; }
 function wp_remote_retrieve_response_code($r) { return is_array($r) ? $r['code'] : 0; }
+function wp_salt($scheme) { return 'local-test-salt-' . $scheme; }
 function wp_json_encode($v) { return json_encode($v); }
 function home_url($p = '') { return 'https://dietcakes.ru' . $p; }
 function esc_url($u) { return htmlspecialchars((string) $u, ENT_QUOTES, 'UTF-8'); }

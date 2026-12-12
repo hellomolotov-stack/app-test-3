@@ -10,13 +10,13 @@ import { fetchWithTimeout } from '../net.js';
 export const HIKING_BOX_TEST_IDS = ['7845375334', '163665735']; // @hellointelligent, @maxmolotov
 const boxMember = () => state.userCard?.status === 'active';
 const SHOP_URL = 'https://dietcakes.ru/hiking-intelligence/'; // наша страница на сайте «Жить здорово»
-// онлайн-скидка по карте с месячным лимитом: ссылка несёт личный подписанный ID карты (тот же, что в QR для кассы).
+// Переход в магазин с клубной скидкой и подписанной привязкой к покупателю.
 let handoff;
 function prepareShopLink() {
     const initData = window.Telegram?.WebApp?.initData;
     const needsCard = boxMember();
     if (!initData) return Promise.resolve({});
-    if (handoff?.initData === initData && handoff.needsCard === needsCard) return handoff.promise;
+    if (handoff?.initData === initData && handoff.needsCard === needsCard && Date.now() - handoff.started < 240000) return handoff.promise;
 
     const request = action => fetchWithTimeout('/api/dc-loyalty', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -27,10 +27,10 @@ function prepareShopLink() {
     });
     const promise = Promise.all([
         request('app_ref'),
-        needsCard ? request('app_card') : null,
+        needsCard ? request('app_shop_card') : null,
     ]).then(([buyer, card]) => {
         const tgRef = buyer?.ref;
-        const cardToken = /[?&]start=(dc1_\d{1,16}_[A-Za-z0-9_-]{28})$/.exec(card?.url || '')?.[1];
+        const cardToken = card?.ticket || /[?&]start=(dc1_\d{1,16}_[A-Za-z0-9_-]{28})$/.exec(card?.url || '')?.[1];
         if (!/^tg1_\d{1,16}_[A-Za-z0-9_-]{28}$/.test(tgRef || '') || (needsCard && !cardToken)) {
             throw new Error('box handoff incomplete');
         }
@@ -39,7 +39,7 @@ function prepareShopLink() {
         if (handoff?.promise === promise) handoff = undefined;
         return null;
     });
-    handoff = { initData, needsCard, promise };
+    handoff = { initData, needsCard, promise, started: Date.now() };
     return promise;
 }
 
@@ -480,7 +480,9 @@ export function openHikingBox(fromEl, hike, isGuest) {
         btn.disabled = true;
         status.hidden = false;
         status.textContent = 'готовим переход в магазин';
-        const credentials = await prepareShopLink();
+        const pending = prepareShopLink();
+        if (handoff?.promise === pending) handoff = undefined;
+        const credentials = await pending;
         if (!overlay.isConnected) return;
         btn.disabled = false;
         if (!credentials) {
