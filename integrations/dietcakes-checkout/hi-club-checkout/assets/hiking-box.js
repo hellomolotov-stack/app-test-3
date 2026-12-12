@@ -370,7 +370,24 @@
   var dec = function (s) { var t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
   // короткое название: без «ИП …», «1шт» и слова «протеиновый» – чтобы был виден вкус
   var short = function (n) { return dec(n).replace(/\s*ИП\s+[А-ЯЁ][а-яё]+,?/g, '').replace(/,?\s*1\s*шт\.?/gi, '').replace(/\s*протеинов\S*/gi, '').replace(/BOMBBAR/g, 'Bombbar').replace(/\s+,/g, ',').replace(/\s{2,}/g, ' ').trim(); };
-  var img = function (p) { return p.images && p.images[0] ? p.images[0].thumbnail : ''; };
+  function httpUrl(value) {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    try {
+      var url = new URL(value, location.href);
+      return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password ? url : null;
+    } catch (e) { return null; }
+  }
+  function imageSrc(product, fullSize) {
+    var image = product.images && product.images[0];
+    var url = image && httpUrl(fullSize ? image.src || image.thumbnail : image.thumbnail);
+    return url ? ' src="' + escapeHTML(url.href) + '"' : '';
+  }
+  function inertCatalogHtml(html) {
+    var template = document.createElement('template');
+    template.innerHTML = html;
+    template.content.querySelectorAll('script, style, noscript').forEach(function (node) { node.remove(); });
+    return template.content;
+  }
   function escapeHTML(text) { return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
   function avail(arr) { return arr.filter(function (id) { return capacity(id) > 0; }); }
 
@@ -528,11 +545,11 @@
       list = orderedSlotProducts(list, selectedIds, SLOT_GROUPS[cur][i]);
       var visibleLimit = Math.max(rowLimits[cur][i] || 12, chosen.length + 8);
       html += '<div class="hi-slot"><div class="hi-slot-k"><b>' + s[0] + '</b><div class="hi-picked">'
-        + (chosen.length ? chosen.slice(0, 4).map(function (x) { return '<button type="button" class="hi-pk" data-go="' + x[0] + '" data-slot="' + i + '"><img src="' + img(P[x[0]]) + '" alt="">' + (x[1] > 1 ? '<i>' + x[1] + '</i>' : '') + '</button>'; }).join('') + (chosen.length > 4 ? '<span class="hi-pk-n">+' + (chosen.length - 4) + '</span>' : '') : '<span class="hi-pk-0">не выбрано</span>')
+        + (chosen.length ? chosen.slice(0, 4).map(function (x) { return '<button type="button" class="hi-pk" data-go="' + x[0] + '" data-slot="' + i + '"><img' + imageSrc(P[x[0]]) + ' alt="">' + (x[1] > 1 ? '<i>' + x[1] + '</i>' : '') + '</button>'; }).join('') + (chosen.length > 4 ? '<span class="hi-pk-n">+' + (chosen.length - 4) + '</span>' : '') : '<span class="hi-pk-0">не выбрано</span>')
         + '</div><small>' + s[1] + ' · ' + (catalogHasMore ? 'уточняем количество…' : list.length + ' ' + form(list.length, 'доступный вариант', 'доступных варианта', 'доступных вариантов')) + (list.length > 1 ? ' →' : '') + '</small></div><div class="hi-rw"><button type="button" class="hi-arr is-l" data-arr="-1" aria-label="назад"></button><div class="hi-row">'
         + list.slice(0, visibleLimit).map(function (id) {
             var g = got(i, id);
-            return '<div class="hi-opt' + (g ? ' is-on' : '') + '" role="button" tabindex="0" data-i="' + i + '" data-id="' + id + '"><button type="button" class="hi-i" data-info="' + id + '" data-slot="' + i + '" aria-label="подробнее">i</button><div class="hi-ph"><img src="' + img(P[id]) + '" alt="" loading="lazy" decoding="async">'
+            return '<div class="hi-opt' + (g ? ' is-on' : '') + '" role="button" tabindex="0" data-i="' + i + '" data-id="' + id + '"><button type="button" class="hi-i" data-info="' + id + '" data-slot="' + i + '" aria-label="подробнее">i</button><div class="hi-ph"><img' + imageSrc(P[id]) + ' alt="" loading="lazy" decoding="async">'
               + (g ? '<div class="hi-qty"><button type="button" data-q="-1" data-id="' + id + '" data-slot="' + i + '" aria-label="' + (g[1] > 1 ? 'меньше' : 'убрать') + '">' + (g[1] > 1 ? '−' : TRASH) + '</button><span>' + g[1] + '</span><button type="button" data-q="1" data-id="' + id + '" data-slot="' + i + '" aria-label="больше"' + (canAdd(id) ? '' : ' disabled aria-disabled="true" title="достигнут доступный остаток"') + '>+</button></div>' : '')
               + '</div><span>' + escapeHTML(short(P[id].name)) + '</span><b>' + rub(price(P[id])) + '</b>' + (capacity(id) <= 5 ? '<small style="display:block;margin:4px;font-size:11px;color:var(--mut)">доступно ' + capacity(id) + ' шт.</small>' : '') + '</div>';
           }).join('') + '</div><button type="button" class="hi-arr is-r" data-arr="1" aria-label="дальше"></button></div></div>';
@@ -549,7 +566,7 @@
     [].forEach.call(root.querySelectorAll('.hi-row'), function (rw) { arrows(rw); rw.addEventListener('scroll', function () { arrows(rw); var option = rw.querySelector('.hi-opt'); if (!option || inventoryBusy || checkoutLocked) return; var slot = +option.dataset.i, limit = Math.max(rowLimits[cur][slot] || 12, sel[cur][slot].length + 8); if (rw.scrollLeft + rw.clientWidth >= rw.scrollWidth - 180 && limit < avail(BOXES[cur].slots[slot][2]).length) { rowLimits[cur][slot] = limit + 12; render(); } }, { passive: true }); });
     var items = allSel();
     boxSum = items.reduce(function (a, x) { return a + price(P[x[0]]) * x[1]; }, 0);
-    $('hi-thumbs').innerHTML = items.map(function (x) { return '<img src="' + img(P[x[0]]) + '" alt=""' + (pop === x[0] ? ' class="is-pop"' : '') + '>'; }).join('') + (items.length > 3 ? '<span class="hi-thumbs-n">+' + (items.length - 3) + '</span>' : '');
+    $('hi-thumbs').innerHTML = items.map(function (x) { return '<img' + imageSrc(P[x[0]]) + ' alt=""' + (pop === x[0] ? ' class="is-pop"' : '') + '>'; }).join('') + (items.length > 3 ? '<span class="hi-thumbs-n">+' + (items.length - 3) + '</span>' : '');
     if (pop != null) setTimeout(function () { var t = $('hi-thumbs').querySelector('.is-pop'); if (t) t.classList.remove('is-pop'); }, 300);
     var pk = pop != null && root.querySelector('.hi-pk[data-go="' + pop + '"]'); if (pk) { pk.classList.add('is-pop'); setTimeout(function () { pk.classList.remove('is-pop'); }, 300); }
     renderMore();
@@ -572,7 +589,7 @@
     var canMore = all.length > moreVis[moreTab] || !moreDone[moreTab];
     $('hi-more').innerHTML = all.slice(0, moreVis[moreTab]).map(function (id) {
       var p = P[id];
-      return '<div class="hi-m"><div class="hi-ph"><img src="' + img(p) + '" alt=""></div><div class="hi-m-n">' + escapeHTML(short(p.name)) + '</div><div class="hi-m-p">' + rub(price(p)) + '</div>'
+      return '<div class="hi-m"><div class="hi-ph"><img' + imageSrc(p) + ' alt=""></div><div class="hi-m-n">' + escapeHTML(short(p.name)) + '</div><div class="hi-m-p">' + rub(price(p)) + '</div>'
         + '<button type="button" class="hi-m-add' + (extra[id] ? ' is-in' : '') + '" data-add="' + id + '">' + (extra[id] ? '✓ добавлено' : '+ к заказу') + '</button></div>';
     }).join('') + (canMore ? '<button type="button" class="hi-more-btn" id="hi-more-btn">ещё товары</button>' : '');
   }
@@ -663,12 +680,13 @@
   }
   function compFor(p) {
     if (COMP[p.id] != null) return Promise.resolve(COMP[p.id]);
-    var dp = new DOMParser(), c = '';
+    var c = '';
     (p.attributes || []).forEach(function (a) { if (!c && /состав/i.test(a.name)) c = (a.terms || []).map(function (t) { return t.name; }).join(', '); });
-    if (!c) c = findComp(dp.parseFromString('<div>' + (p.description || '') + (p.short_description || '') + '</div>', 'text/html'));
-    if (c || !p.permalink) { COMP[p.id] = c; return Promise.resolve(c); }
-    return fetch(p.permalink, { credentials: 'include' }).then(function (r) { return r.text(); }).then(function (h) {
-      var doc = dp.parseFromString(h, 'text/html');
+    if (!c) c = findComp(inertCatalogHtml('<div>' + (p.description || '') + (p.short_description || '') + '</div>'));
+    var url = httpUrl(p.permalink);
+    if (c || !url || url.origin !== location.origin) { COMP[p.id] = c; return Promise.resolve(c); }
+    return fetch(url.href, { mode: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
+      var doc = inertCatalogHtml(h);
       var main = doc.querySelector('.single-product-page, .product.type-product, .wd-single-tabs, .woocommerce-tabs, main') || doc;
       return (COMP[p.id] = findComp(main).slice(0, 1500));
     }).catch(function () { return ''; });
@@ -688,13 +706,12 @@
       return;
     }
     infoModal.dataset.product = String(id);
-    var t = document.createElement('div'); t.innerHTML = p.short_description || p.description || '';
-    var d = (t.textContent || '').replace(/\s+/g, ' ').trim();
+    var d = (inertCatalogHtml(p.short_description || p.description || '').textContent || '').replace(/\s+/g, ' ').trim();
     if (d.length > 700) d = d.slice(0, 700).replace(/\s\S*$/, '') + '…';
-    var big = p.images && p.images[0] ? (p.images[0].src || p.images[0].thumbnail) : '';
+    var big = imageSrc(p, true);
     var m = $('hi-modal');
     m.innerHTML = '<div class="hi-modal-c"><button type="button" class="hi-modal-x" aria-label="закрыть">✕</button>'
-      + (big ? '<img src="' + big + '" alt="">' : '') + '<b>' + escapeHTML(dec(p.name)) + '</b><div class="hi-modal-p">' + rub(price(p)) + '</div>'
+      + (big ? '<img' + big + ' alt="">' : '') + '<b>' + escapeHTML(dec(p.name)) + '</b><div class="hi-modal-p">' + rub(price(p)) + '</div>'
       + (d ? '<p class="hi-modal-d"></p>' : '') + '<div class="hi-comp"><h4>состав</h4><p>загружаем…</p></div>' + (got(slot, id) ? '<button type="button" class="hi-btn hi-modal-b is-in" data-pick="' + id + '" data-slot="' + slot + '">✓ в боксе – убрать</button>'
          : '<button type="button" class="hi-btn hi-modal-b" data-pick="' + id + '" data-slot="' + slot + '">добавить в бокс</button>') + '</div>';
     if (d) m.querySelector('.hi-modal-d').textContent = d;
