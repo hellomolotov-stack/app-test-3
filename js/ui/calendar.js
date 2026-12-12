@@ -3467,9 +3467,8 @@ function updateFloatingSheetButtons() {
 
 
     const offerNext = !isBooked && !isCity && !isBookClub && !isSoldOut && !hasInvite && canAnswerHikeIntent(state.user);
-    // «уже идут N» показываем от 5 записавшихся: 1–4 человека выглядят как «никто не идёт»
     // владельцам карты показываем только «уже записано N», пока они сами не записались
-    if (!isSoldOut && !hasInvite && bookedCount >= 5 && (!hasCard || !isBooked)) {
+    if (!isSoldOut && !hasInvite && bookedCount > 0 && (!hasCard || !isBooked)) {
         const spotsLeft = available;
         const chipRow = document.createElement('div');
         chipRow.style.cssText = 'flex-basis: 100%; display: flex; justify-content: center; pointer-events: none;';
@@ -3477,7 +3476,8 @@ function updateFloatingSheetButtons() {
         chip.className = 'spots-counter-chip';
         if (hasCard || spotsLeft > 3) {
             const w = bookedCount === 1 ? 'человек' : bookedCount < 5 ? 'человека' : 'человек';
-            chip.innerHTML = offerNext ? `⛰️ <strong>${bookedCount}</strong> идут` : `⛰️ уже записано <strong>${bookedCount}</strong> ${w}`;
+            const verb = bookedCount % 10 === 1 && bookedCount % 100 !== 11 ? 'идёт' : 'идут';
+            chip.innerHTML = offerNext ? `⛰️ <strong>${bookedCount}</strong> ${verb}` : `⛰️ уже записано <strong>${bookedCount}</strong> ${w}`;
         } else {
             const w = getPlaceWord(spotsLeft);
             chip.innerHTML = spotsLeft > 0
