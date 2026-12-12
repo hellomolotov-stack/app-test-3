@@ -148,3 +148,24 @@ test('order notices: verified Telegram profile and actual receiving method, esca
  await send({...order,number:'93',fulfillment:'hike',total:10000});
  assert.match(sent.at(-1),/Получить на хайке/); assert.match(sent.at(-1),/1 заказ на 100 ₽/);
 });
+test('paused store cannot send orders or use online loyalty, offline QR and stored orders remain',async()=>{
+ const api=setup({DC_STORE_KEY:'c'.repeat(40),DC_ONLINE_ENABLED:'1'});
+ api.deps.shopPaused=true;
+ api.deps.verifyInitData=()=>({id:actor});
+ api.deps.hikeOrders={read:async()=>({a:{number:'1',status:'paid',tg:actor,total:500}})};
+ for(const action of ['health','quote','reserve','confirm','cancel','refund','hike_order']){
+  const res=await api.request({action,actor},{'x-dc-store-key':'c'.repeat(40)});
+  assert.equal(res.code,503);assert.equal(res.body.error,'shop_paused');
+ }
+ assert.equal((await api.request({action:'app_ref'},{})).code,503);
+ assert.equal(api.accesses,0); assert.equal(api.writes,0);
+ assert.equal((await api.request({action:'app_card'},{})).code,200);
+ assert.equal((await api.request({action:'card',actor})).code,200);
+ assert.equal((await api.request({action:'box_status',dates:['2099-01-01']},{})).body.orders['2099-01-01'].number,'1');
+});
+test('deployed handler pauses store traffic by default',async()=>{
+ const handler=require('../../api/dc-loyalty');
+ const res={setHeader(){},status(code){this.code=code;return this},json(body){this.body=body;return this}};
+ await handler({method:'POST',headers:{'x-dc-store-key':'test'},body:{action:'health'}},res);
+ assert.equal(res.code,503);assert.equal(res.body.error,'shop_paused');
+});

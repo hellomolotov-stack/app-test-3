@@ -1,3 +1,4 @@
+import { shopPaused } from './shop-paused.js';
 // js/ui/hiking-box.js – hiking box от партнёра (dietcakes.ru): плашка в шторке хайка над слайдером «иду»
 // и шторка «что внутри», которая вырастает прямо из плашки. Покупка – на сайте партнёра.
 // Запущено для всех 20.10.2026.
@@ -230,6 +231,7 @@ export function hikingBoxEnabled(date, now = new Date()) {
 
 // плашка над слайдером «иду» (контейнер .floating-sheet-buttons)
 export function mountHikingBoxPlate(container, hike, isGuest) {
+    if (shopPaused) return;
     const row = document.createElement('div');
     row.className = 'box-plate-row';
     row.style.cssText = 'flex-basis: 100%; min-width: 0; max-width: 100%; display: flex; justify-content: center;';
@@ -267,6 +269,7 @@ function preloadHikingBox() {
 }
 
 export function openHikingBox(fromEl, hike, isGuest) {
+    if (shopPaused) return;
     prepareShopLink();
     preloadHikingBox();
     document.querySelector('.hb-overlay')?.remove();
@@ -495,13 +498,14 @@ export function openHikingBox(fromEl, hike, isGuest) {
 // 4. строка-приглашение там, где человек уже записан: «мои записи» на главной и окно «записали тебя»
 export function hikingBoxRowHtml(cls = '', date = '', { paidOnly = false } = {}) {
     const hike = (state.hikesWithTitle || []).find(h => h.date === date);
+    paidOnly = paidOnly || shopPaused;
     const [t, sub] = rowTexts(cls.includes('rt-box') ? 'ticket' : 'mine', hike, null);
     return `<button type="button" class="hb-row ${cls}"${paidOnly ? ' hidden style="display:none"' : ''}>${boxThumbHtml(true)}`
         + `<span class="hb-row-t"><b>${t}</b><small>${sub}</small></span><span class="hb-row-go">›</span></button>`;
 }
 export function bindHikingBoxRow(el, hikeDate, source, before) {
     if (!el) return;
-    el.addEventListener('click', e => {
+    if (!shopPaused) el.addEventListener('click', e => {
         e.stopPropagation();
         const hike = state.hikesWithTitle.find(h => h.date === hikeDate);
         if (!hike) return;

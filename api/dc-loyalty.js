@@ -48,6 +48,10 @@ function createHandler(deps) {
     const handle = async function (req, res) {
         res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Content-Type-Options', 'nosniff');
         if (req.method !== 'POST' && req.method !== 'GET') return res.status(405).json({ error: 'POST only' });
+        // Reject all store traffic before authentication, order updates or side effects.
+        if (deps.shopPaused && req.headers['x-dc-store-key'] !== undefined) {
+            return res.status(503).json({ error: 'shop_paused' });
+        }
         const env = deps.env, mode = env.DC_LOYALTY_MODE;
         if (!['pilot', 'live'].includes(mode)) return res.status(503).json({ error: 'loyalty_disabled' });
         if (!env.DC_CARD_SIGNING_KEY || env.DC_CARD_SIGNING_KEY.length < 32) return res.status(503).json({ error: 'not_configured' });
@@ -69,6 +73,9 @@ function createHandler(deps) {
         if (!body || typeof body !== 'object' || JSON.stringify(body).length > 16384) return res.status(400).json({ error: 'invalid_request' });
         // Приложение: подписанный Telegram ID для ссылки в магазин (любому пользователю)
         // Какие из этих хайков уже с оплаченным боксом у человека (для плашки «бокс заказан» в приложении)
+        if (deps.shopPaused && ['app_ref', 'app_shop_card'].includes(body.action)) {
+            return res.status(503).json({ error: 'shop_paused' });
+        }
         if (body.action === 'box_status') {
             const user = deps.verifyInitData(String(body.initData || ''));
             if (!user || !/^\d{1,16}$/.test(String(user.id))) return res.status(401).json({ error: 'unauthorized' });
@@ -224,7 +231,7 @@ function createHandler(deps) {
             const report = { event: 'dc_loyalty_result', action: req.method === 'GET' ? 'cron' : actions.includes(body && body.action) ? body.action : 'unknown',
                 status, duration_ms: Math.max(0, Date.now() - started),
                 store_key_present: typeof headers['x-dc-store-key'] === 'string',
-                store_authorized: sameSecret(headers['x-dc-store-key'], deps.env.DC_STORE_KEY),
+                store_authorized: !deps.shopPaused && sameSecret(headers['x-dc-store-key'], deps.env.DC_STORE_KEY),
                 bot_key_present: typeof headers['x-dc-bot-key'] === 'string',
                 card_present: !!(body && typeof body.card === 'string' && body.card.length),
                 init_data_present: !!(body && typeof body.initData === 'string' && body.initData.length) };
@@ -233,6 +240,7 @@ function createHandler(deps) {
     };
 }
 module.exports = createHandler({
+    shopPaused: true,
     env: process.env,
     staff: {
         async req(path, init = {}) {
