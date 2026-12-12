@@ -1195,7 +1195,7 @@ function renderEditor(body) {
         ${field('title', 'название', 'placeholder="хайк на Ай-Петри"')}
         <div class="adm-hint">без названия событие показывается заглушкой. «🌧️ дата перенесена» работает и для хайка с названием – запись закрывается, в ленте дождик:</div>
         <div class="adm-chips">${PLACEHOLDER_EMOJI.map(([e, l]) => `<button class="adm-chip${d.emoji === e ? ' is-on' : ''}" data-emoji="${e}">${l}</button>`).join('')}</div>
-        ${field('start_time', 'время старта', 'placeholder="12:00" inputmode="numeric"')}
+        <label class="adm-field"><span>время старта</span><input data-k="start_time" type="time" value="${normalizeHikeStartTime(d.start_time) ?? ''}"></label>
         ${field('booking_opens', 'когда откроется запись', 'type="datetime-local"')}
         <div class="adm-hint">пусто – запись открыта сразу. до этого времени название и дата видны, а детали закрыты и вместо записи кнопка «хочу на этот хайк». при заданном времени подписавшимся придёт сообщение ниже. время московское</div>
         <label class="adm-field"><span>сообщение подписчикам об открытии записи</span><textarea id="admBookingText" rows="7" maxlength="1500" placeholder="текст по умолчанию">${esc(d.booking_text ?? '')}</textarea></label>
@@ -1297,9 +1297,8 @@ function renderEditor(body) {
         render();
     });
     const startTimeInput = body.querySelector('[data-k="start_time"]');
-    startTimeInput.addEventListener('blur', () => {
-        const time = normalizeHikeStartTime(startTimeInput.value);
-        if (time !== null) startTimeInput.value = d.start_time = time;
+    startTimeInput.addEventListener('click', () => {
+        try { startTimeInput.showPicker?.(); } catch { /* WebView может открывать выбор только сам. */ }
     });
     body.querySelector('#admSave').addEventListener('click', saveHike);
     const mapEl = body.querySelector('#admMap');
