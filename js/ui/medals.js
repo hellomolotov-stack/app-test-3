@@ -1,11 +1,59 @@
 import { state } from '../state.js';
-import { loadAchievementCollections, claimAchievements, achievementMeta, achievementsVisible, isWaiting, metalOf, isCardHolder, sortByValue } from '../achievements.js';
+import { achievementRequest, loadAchievementCollections, claimAchievements, achievementMeta, achievementsVisible, isWaiting, metalOf, isCardHolder, sortByValue } from '../achievements.js';
 import { haptic } from '../utils.js';
 import { openAchievementsPopup } from './achievements-popup.js';
 import { catalogByTitle, routeBadgeForHike, ACHIEVEMENT_CATALOG } from '../achievements-catalog.js';
 import { medalForTitle, medalSrc, medalWaves } from '../achievements-medals.js';
 import { openAchievementsCollection } from './achievements-collection.js';
 import { routeRepeatMark } from '../achievements.js';
+
+const seenOnThisLaunch = new Set();
+
+function bannerIsFresh(userId, item) {
+    const key = `achievement_banner_seen:${userId}:${item.id}:${item.grant?.issuedAt}`;
+    if (seenOnThisLaunch.has(key)) return true;
+    if (item.seenAt !== null || item.bannerSeen) return false;
+    try { return localStorage.getItem(key) !== '1'; } catch { return true; }
+}
+
+function trackBannerView(host, userId, item) {
+    const medal = host.querySelector('.vt-main');
+    const hero = medal?.querySelector('img');
+    if (!hero) return;
+    const key = `achievement_banner_seen:${userId}:${item.id}:${item.grant?.issuedAt}`;
+    let inView = false;
+    let visibilityTimer;
+    const observer = new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting && entry.intersectionRatio >= 0.5;
+        clearInterval(visibilityTimer);
+        if (inView) visibilityTimer = setInterval(check, 250);
+        check();
+    }, { threshold: 0.5 });
+    const removed = new MutationObserver(() => { if (!host.isConnected) stop(); });
+    function stop() {
+        clearInterval(visibilityTimer);
+        observer.disconnect();
+        removed.disconnect();
+        hero.removeEventListener('load', check);
+        document.removeEventListener('visibilitychange', check);
+    }
+    function check() {
+        if (!host.isConnected || String(state.user?.id || '') !== userId) { stop(); return; }
+        if (!hero.complete || !hero.naturalWidth || !inView || document.visibilityState !== 'visible') return;
+        // An open sheet can cover a medal even though it intersects the viewport.
+        const { left, top, width, height } = medal.getBoundingClientRect();
+        if (!medal.contains(document.elementFromPoint(left + width / 2, top + height / 2))) return;
+        stop();
+        if (seenOnThisLaunch.has(key)) return;
+        seenOnThisLaunch.add(key);
+        try { localStorage.setItem(key, '1'); } catch { /* The server also remembers the view. */ }
+        achievementRequest('banner_seen', { id: item.id, issuedAt: item.grant.issuedAt }).catch(() => {});
+    }
+    observer.observe(medal);
+    removed.observe(host.parentElement, { childList: true });
+    hero.addEventListener('load', check);
+    document.addEventListener('visibilitychange', check);
+}
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -57,8 +105,10 @@ export async function mountMyAchievements({ celebrateCardOwner = false } = {}) {
                 <span><b>${waiting.length} ${plural(waiting.length, 'значок ждёт', 'значка ждут', 'значков ждут')} активации</b><small data-app-copy="copy_7e9df3dde5a525aed9f6">откроются с картой интеллигента</small></span><i>›</i></button>` : ''}`;
         // классика v2 (html.v2): «витрина» – последний значок крупно, два предыдущих по бокам, ниже следующая цель
         if (document.documentElement.classList.contains('v2') && items.length) {
-            host.innerHTML = vitrineHtml(items, shelf, owned, waiting);
-            host.classList.toggle('vt-fresh', shelf[0]?.seenAt === null);
+            const fresh = bannerIsFresh(userId, shelf[0]);
+            host.innerHTML = vitrineHtml(items, shelf, owned, fresh);
+            host.classList.toggle('vt-fresh', fresh);
+            if (fresh) trackBannerView(host, userId, shelf[0]);
         }
         host.hidden = false;
         wireMedalStrip(host, shelf, sortByValue([...items]));
@@ -237,9 +287,9 @@ function grantDay(a) {
     const d = /^\d{4}-\d{2}-\d{2}/.test(g.date || '') ? g.date.slice(0, 10) : (g.issuedAt ? new Date(g.issuedAt + 3 * 3600e3).toISOString().slice(0, 10) : '');
     return d ? dayLabel(d) : '';
 }
-function vitrineHtml(items, shelf, owned, waiting) {
+function vitrineHtml(items, shelf, owned, fresh) {
     const [a0, a1, a2] = shelf;
-    const pic = (a, i, cls) => a ? `<button type="button" class="vt-it ${cls}${isWaiting(a) ? ' has-wv' : ''}" data-mya-all aria-label="${esc(a.title)}">${routeRepeatMark(a) || (i === 0 && a.seenAt === null ? '<span class="vt-new">new</span>' : '')}<img ${medalSrc(a.medal.imageUrl)} alt="" loading="lazy">${isWaiting(a) ? medalWaves(a.medal.imageUrl) : ''}</button>` : '<span class="vt-it vt-empty"></span>';
+    const pic = (a, i, cls) => a ? `<button type="button" class="vt-it ${cls}${isWaiting(a) ? ' has-wv' : ''}" data-mya-all aria-label="${esc(a.title)}">${routeRepeatMark(a) || (i === 0 && fresh ? '<span class="vt-new">new</span>' : '')}<img ${medalSrc(a.medal.imageUrl)} alt="" loading="lazy">${isWaiting(a) ? medalWaves(a.medal.imageUrl) : ''}</button>` : '<span class="vt-it vt-empty"></span>';
     const day = grantDay(a0);
     const total = ACHIEVEMENT_CATALOG.length;
     // следующая цель: значок за число хайков с прогрессом, иначе первая из ближайших целей
@@ -257,10 +307,10 @@ function vitrineHtml(items, shelf, owned, waiting) {
         goal += `<button type="button" class="vt-line" data-mya-step="${esc(g.action)}">${art ? `<img ${medalSrc(art.imageUrl)} alt="">` : ''}<span>следующий: <b>${esc(g.title)}</b></span><em>${esc(g.link)}</em></button>`;
     }
     return `<div class="vt-head"><b>твои значки<small>${items.length} из ${total}</small></b><button data-app-copy="copy_657dfe55362d0629bf51" type="button" class="vt-all" data-mya-all>все ›</button></div>
-        ${a0.seenAt === null ? `<span class="vt-rays" aria-hidden="true"></span><span class="vt-conf" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 7) * .35}s;background:${['#D9FD19', '#F2C14E', '#7FC4F0', '#FF8FB8', '#fff'][i % 5]}"></i>`).join('')}</span>` : ''}
+        ${fresh ? `<span class="vt-rays" aria-hidden="true"></span><span class="vt-conf" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 7) * .35}s;background:${['#D9FD19', '#F2C14E', '#7FC4F0', '#FF8FB8', '#fff'][i % 5]}"></i>`).join('')}</span>` : ''}
         <div class="vt-stage">${pic(a1, 1, 'vt-side vt-l')}${pic(a0, 0, 'vt-main')}${pic(a2, 2, 'vt-side vt-r')}</div>
         <div class="vt-title">${esc(a0.title)}</div>
-        <div class="vt-date">${a0.seenAt === null ? 'новый · ' : ''}${day ? `получен ${day}` : ''}</div>
+        <div class="vt-date">${fresh ? 'новый · ' : ''}${day ? `получен ${day}` : ''}</div>
         ${goal}
         `;
 }

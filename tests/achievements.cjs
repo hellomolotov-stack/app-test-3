@@ -6,6 +6,7 @@ const token = 'test-only-achievement-token';
 process.env.TELEGRAM_BOT_TOKEN = token;
 const records = {};
 const versions = {};
+const bannerViews = {};
 let calls = 0, writes = 0, failNextWrite = false;
 const profiles = { '101': { name: 'Анна', username: 'anna' }, '102': { name: 'Илья <script>', username: 'ilya' } };
 const members = { '101': { user_id: '101', first_name: 'Аня' }, '103': { user_id: '103', first_name: 'Максим', last_name: 'Молотов' } };
@@ -24,6 +25,14 @@ const handler = createHandler({ getAccessToken: async () => 'test-db-token', fet
     if (path === 'clubAchievements') return Response.json(records);
     if (path?.startsWith('app_users')) return Response.json({ '101': true, '102': true });
     if (path?.startsWith('userRegistrations/') || path === 'hikes') return Response.json({});
+    const bannerPath = /^achievementSeen\/(\d+)\/banner\/([0-9a-f-]+)$/.exec(path);
+    if (bannerPath && options.method === 'PATCH') {
+        const [, user, badge] = bannerPath;
+        Object.assign(((bannerViews[user] ||= {})[badge] ||= {}), JSON.parse(options.body));
+        return Response.json({});
+    }
+    const seenPath = /^achievementSeen\/(\d+)$/.exec(path);
+    if (seenPath && options.method !== 'PATCH') return Response.json({ banner: bannerViews[seenPath[1]] || {} });
     if (path === 'achievementNotices' || path?.startsWith('hikeAttendance/') || path?.startsWith('achievementSeen/')) {
         if (options.method === 'PATCH') return Response.json({});
         return Response.json(null);
@@ -186,7 +195,19 @@ const save = (id = crypto.randomUUID(), value = draft, revision = 'null_etag') =
     assert.deepEqual(Object.keys(own.body.collections), ['101']);
     assert.equal(own.body.collections['101'].length, 1, 'Only the published medal, never unrendered drafts');
     const publicMedal = own.body.collections['101'][0];
-    assert.deepEqual(Object.keys(publicMedal).sort(), ['description', 'grant', 'holders', 'id', 'kind', 'medal', 'rarity', 'seenAt', 'title']);
+    assert.deepEqual(Object.keys(publicMedal).sort(), ['bannerSeen', 'description', 'grant', 'holders', 'id', 'kind', 'medal', 'rarity', 'seenAt', 'title']);
+    assert.equal(publicMedal.bannerSeen, false);
+    const bannerSeen = { action: 'banner_seen', id: publicMedal.id, issuedAt: publicMedal.grant.issuedAt, initData: signed(101, 'anna') };
+    assert.equal((await call({ ...bannerSeen, initData: signed(999, 'visitor') })).status, 404);
+    assert.equal((await call({ ...bannerSeen, issuedAt: bannerSeen.issuedAt - 1 })).status, 404);
+    assert.equal((await call(bannerSeen)).status, 200);
+    const afterBanner = (await call({ action: 'collection', initData: bannerSeen.initData })).body.collections['101'][0];
+    assert.equal(afterBanner.bannerSeen, true);
+    assert.equal(afterBanner.seenAt, publicMedal.seenAt, 'Showing the banner leaves the popup state alone');
+    const grant = records[publicMedal.id].grants['101'];
+    grant.issuedAt++;
+    assert.equal((await call({ action: 'collection', initData: bannerSeen.initData })).body.collections['101'][0].bannerSeen, false);
+    grant.issuedAt--;
     assert.equal(publicMedal.grant.name, 'Анна');
     assert.equal(publicMedal.grant.date, '2026-10-25');
     assert.ok(!('attachedBy' in publicMedal.medal));
