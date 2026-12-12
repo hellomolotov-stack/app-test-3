@@ -36,7 +36,7 @@ export function mountNextHike(panel, date, previous) {
     }
     function render() {
         button.innerHTML = status === 'notify' ? '✓ напомним' : status === 'sent' ? '✓ отправлено'
-            : status === 'skip' ? '✓ в другой раз' : bell + 'в другой раз';
+            : status === 'skip' ? '✓ пойду в другой раз' : bell + 'пойду в другой раз';
         button.classList.toggle('is-saved', !!status);
         details.replaceChildren();
         const p = document.createElement('p');
@@ -48,12 +48,12 @@ export function mountNextHike(panel, date, previous) {
             return;
         }
         if (status === 'notify') {
-            p.textContent = 'напишем один раз в Telegram, когда откроется запись на следующий хайк';
+            p.textContent = 'напишем один раз в Телеграм, когда откроется запись на следующий хайк';
             action('отключить напоминание', () => sync('skip'));
         } else if (status === 'sent') {
             p.textContent = 'напоминание уже отправлено';
         } else {
-            p.textContent = 'в этот раз не можешь? напомнить в Telegram, когда откроется запись на следующий хайк?';
+            p.textContent = 'сообщить в Телеграм об открытии записи на следующий хайк?';
             action('напомнить о записи', () => sync('notify'), true);
         }
         action(status ? (status === 'notify' ? 'убрать отметку и напоминание' : 'убрать отметку') : 'просто отметить, что не могу',
