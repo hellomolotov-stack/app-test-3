@@ -3467,17 +3467,16 @@ function updateFloatingSheetButtons() {
 
 
     const offerNext = !isBooked && !isCity && !isBookClub && !isSoldOut && !hasInvite && canAnswerHikeIntent(state.user);
-    // владельцам карты показываем только «уже записано N», пока они сами не записались
-    if (!isSoldOut && !hasInvite && bookedCount > 0 && (!hasCard || !isBooked)) {
+    // В панели записи оставляем только предупреждение о последних местах для гостей.
+    if (!isSoldOut && !hasInvite && bookedCount > 0 && !hasCard && (isBooked || available <= 3)) {
         const spotsLeft = available;
         const chipRow = document.createElement('div');
         chipRow.style.cssText = 'flex-basis: 100%; display: flex; justify-content: center; pointer-events: none;';
         const chip = document.createElement('div');
         chip.className = 'spots-counter-chip';
-        if (hasCard || spotsLeft > 3) {
+        if (spotsLeft > 3) {
             const w = bookedCount === 1 ? 'человек' : bookedCount < 5 ? 'человека' : 'человек';
-            const verb = bookedCount % 10 === 1 && bookedCount % 100 !== 11 ? 'идёт' : 'идут';
-            chip.innerHTML = offerNext ? `⛰️ <strong>${bookedCount}</strong> ${verb}` : `⛰️ уже записано <strong>${bookedCount}</strong> ${w}`;
+            chip.innerHTML = `⛰️ уже записано <strong>${bookedCount}</strong> ${w}`;
         } else {
             const w = getPlaceWord(spotsLeft);
             chip.innerHTML = spotsLeft > 0
@@ -3492,6 +3491,7 @@ function updateFloatingSheetButtons() {
     if (swipeControl) {
         if (!isBooked && !isCity && !isBookClub) container.classList.add('is-hike-registration');
         container.appendChild(swipeControl);
+        if (offerNext) mountNextHike(container, hike.date, previousNext);
         if (!isBooked && isGuest && hike.book_club !== true && !(hike.city === true || hike.city === 'yes') && accentColor === 'var(--yellow)') {
             const n = document.createElement('button');
             n.type = 'button'; n.className = 'sw-card-note';
@@ -3499,7 +3499,6 @@ function updateFloatingSheetButtons() {
             n.addEventListener('click', () => { haptic(); log('слайдер: с картой без билетов', true, state.user); import('./card-sheet.js').then(m => m.openCardSheet({ source: 'слайдер записи' })); });
             container.appendChild(n);
         }
-        if (offerNext) mountNextHike(container, hike.date, previousNext);
         container.style.pointerEvents = 'auto';
         return;
     }
