@@ -1175,6 +1175,8 @@ function renderEditor(body) {
     const area = (key, label, rows = 4) => `<label class="adm-field"><span>${label}</span><textarea data-k="${key}" rows="${rows}">${esc(d[key])}</textarea></label>`;
     const check = (key, label) => `<label class="adm-check"><input type="checkbox" data-k="${key}" ${d[key] ? 'checked' : ''}><span>${label}</span></label>`;
     const stats = d.trackStats;
+    const isTrail = !!d.original && !d.announcementOnly && !d.city && !isYes(state.hikesData?.[d.original]?.book_club) && !!state.hikesData?.[d.original]?.title;
+    const showNext = isTrail && state.user?.username?.toLowerCase() === 'maxmolotov';
     const people = '<div class="adm-label">кто ждёт открытия записи</div><div id="admPeople" class="adm-hint">загружаю…</div>';
     body.innerHTML = `
         <button class="adm-back">‹ все хайки</button>
@@ -1241,8 +1243,9 @@ function renderEditor(body) {
         <button class="btn btn-yellow adm-primary adm-save" id="admSave">сохранить</button>
         <div class="adm-error" id="admSaveError" hidden></div>
         ${d.original && !d.announcementOnly && d.original <= todayStr() && !d.city && !d.book_club ? '<button class="adm-ghost adm-ach-grant" id="admAchGrant">🏅 выдать ачивку участникам</button>' : ''}
-        ${d.original && !d.announcementOnly ? `<div class="adm-label">участники</div><div id="admPeople" class="adm-hint">загружаю…</div>
-            <div id="admNextHike" class="adm-hint"></div>
+        ${d.original && !d.announcementOnly ? `${isTrail ? '<div id="admHikeWait"></div><div class="adm-roster-title">идут на хайк<span id="admBookedCount"></span></div>' : '<div class="adm-label">участники</div>'}
+            <div id="admPeople" class="adm-hint">загружаю…</div>
+            ${showNext ? '<div class="adm-roster-title">пойдут в следующий раз<span id="admNextCount"></span></div><div id="admNextHike" class="adm-hint">загружаю…</div>' : ''}
             <button class="adm-delete" id="admDelete">🗑 удалить событие полностью</button>` : ''}`;
 
     body.querySelector('.adm-back').addEventListener('click', () => { haptic(); view = { tab: 'hikes' }; render(); });
@@ -1318,16 +1321,10 @@ function renderEditor(body) {
             });
         } else showMap();
     }
-    const next = body.querySelector('#admNextHike');
-    if (next && !d.city && !d.book_club && state.user?.username?.toLowerCase() === 'maxmolotov') {
-        next.textContent = 'загружаю отметки…';
-        meCall('next_hike_list', { date: d.original }).then(({ rows }) => {
-            const total = rows.filter(r => r.notify).length;
-            next.innerHTML = `<details><summary>в другой раз · ${rows.length} / попросили напомнить · ${total}</summary>` +
-                rows.map(r => `<p>${esc(r.name)} ${r.username ? '@' + esc(r.username) : esc(String(r.id))}${r.sent ? ' · отправлено' : r.notify ? ' · напомнить' : ''}</p>`).join('') + '</details>';
-        }).catch(() => { next.textContent = 'не удалось загрузить отметки'; });
+    if (d.original) {
+        const bookedIds = loadPeople(body.querySelector('#admPeople'), d.original);
+        if (showNext) loadNextHikePeople(body.querySelector('#admNextHike'), d.original, bookedIds);
     }
-    if (d.original) loadPeople(body.querySelector('#admPeople'), d.original);
 }
 
 // Что уже стоит на выбранной дате: заглушку новый хайк заменит, настоящий хайк – предлагаем открыть.
@@ -1562,6 +1559,38 @@ async function saveHike() {
     }
 }
 
+function rosterRow(person, badge, fallback = 'нет username') {
+    return `<div class="adm-person">
+        <span class="adm-person-name">${esc(person.name || 'без имени')}${badge ? ` <span class="adm-flag">${esc(badge)}</span>` : ''}</span>
+        ${person.username ? `<button type="button" class="adm-link" data-tg="${esc(person.username)}">@${esc(person.username)}</button>` : `<span class="adm-muted">${esc(fallback)}</span>`}
+    </div>`;
+}
+
+function bindRosterLinks(el) {
+    el.querySelectorAll('[data-tg]').forEach(b => b.addEventListener('click', () => {
+        const url = 'https://t.me/' + b.dataset.tg;
+        if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
+    }));
+}
+
+async function loadNextHikePeople(el, date, bookedIds) {
+    try {
+        const [result, ids] = await Promise.all([meCall('next_hike_list', { date }), bookedIds]);
+        const rows = result.rows.filter(r => !ids?.has(String(r.id)));
+        if (!el.isConnected) return;
+        el.parentElement.querySelector('#admNextCount').textContent = ' · ' + rows.length;
+        if (!rows.length) {
+            el.textContent = 'пока никто не отметился';
+            return;
+        }
+        el.className = 'adm-people';
+        el.innerHTML = rows.map(r => rosterRow(r, r.sent ? 'отправлено' : r.notify ? 'напомнить' : 'без напоминания', String(r.id))).join('');
+        bindRosterLinks(el);
+    } catch {
+        el.textContent = 'не удалось загрузить отметки';
+    }
+}
+
 async function loadPeople(el, date) {
     if (!el) return;
     try {
@@ -1576,25 +1605,26 @@ async function loadPeople(el, date) {
                 ${carry?.to ? `<br>↪ при отмене перенесены на ${dateLabel(carry.to)}: ${carry.moved}` : carry?.pending ? '<br>↪ перенесём на следующий хайк, как только он появится в календаре' : ''}
                 <div class="adm-wl">${waitlist.map(w => `<div class="adm-wl-row"><span>${esc(w.name || 'без имени')}${w.username ? ` <i>@${esc(w.username)}</i>` : ''}</span>${w.carried_from ? `<span class="adm-flag is-carry">↪ с ${dateLabel(w.carried_from)}</span>` : '<span class="adm-flag">сам</span>'}</div>`).join('')}</div></div>`
             : '<div class="adm-hint">пока никто не подписался на уведомление</div>';
-        if (!booked.length) { el.className = 'adm-people'; el.innerHTML = waitHtml + '<div class="adm-hint">пока никто не записался</div>'; return; }
+        const count = el.parentElement.querySelector('#admBookedCount');
+        if (count) {
+            count.textContent = ' · ' + booked.length;
+            if (waitlist.length) el.parentElement.querySelector('#admHikeWait').innerHTML = waitHtml;
+        }
+        const prefix = count ? '' : waitHtml;
+        if (!booked.length) { el.className = 'adm-hint'; el.innerHTML = prefix + '<div class="adm-hint">пока никто не записался</div>'; return; }
         el.className = 'adm-people';
-        el.innerHTML = waitHtml + `<div class="adm-hint">записались: ${booked.length}</div>` + booked.map(p => {
+        el.innerHTML = prefix + (count ? '' : `<div class="adm-hint">записались: ${booked.length}</div>`) + booked.map(p => {
             const kind = /^(yes|true|да|1)$/i.test(String(p.has_card || '').trim()) || /card|карт/i.test(p.purchase) ? 'карта' : /ticket|билет/i.test(p.purchase) ? 'билет' : '';
-            return `<div class="adm-person">
-                <span class="adm-person-name">${esc(p.name || 'без имени')}${kind ? ` <span class="adm-flag">${kind}</span>` : ''}</span>
-                ${p.username ? `<button class="adm-link" data-tg="${esc(p.username)}">@${esc(p.username)}</button>` : '<span class="adm-muted">нет username</span>'}
-            </div>`;
+            return rosterRow(p, kind);
         }).join('') + `<button class="adm-ghost adm-wide" id="admWriteHike">📨 написать участникам</button>`;
-        el.querySelectorAll('[data-tg]').forEach(b => b.addEventListener('click', () => {
-            const url = 'https://t.me/' + b.dataset.tg;
-            if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
-        }));
+        bindRosterLinks(el);
         el.querySelector('#admWriteHike').addEventListener('click', () => {
             haptic();
             bc = { ...(bc || newBroadcast()), segment: 'hike', hikeDate: date };
             view = { tab: 'broadcast' };
             render();
         });
+        return new Set(booked.map(p => String(p.user_id)));
     } catch (err) {
         el.textContent = 'не удалось загрузить: ' + err.message;
     }
