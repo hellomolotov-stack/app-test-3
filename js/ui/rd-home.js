@@ -1,3 +1,4 @@
+import { mountNextHike } from './next-hike.js';
 import { setUiCopy } from './copy-editor.js';
 import { openPhotoStoryFor, photoBannerHtml } from './post-hike-story-banner.js';
 // Верх новой главной (редизайн, пока только для html.rd):
@@ -170,7 +171,7 @@ function heroHtml(ev) {
                 <span class="rd-hero-title">${esc(h.title)}</span>
                 ${tags.length ? `<div class="rd-tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
                 <div class="rd-going" id="rdGoing"><span data-app-copy="copy_bea0e89a5cf5e188b069" class="rd-going-wait">смотрю, кто идёт…</span></div>
-                ${booked && isV2() ? ticketHtml(ev) : `<button type="button" class="rd-cta" id="rdHeroCta">${booked ? 'ты идёшь · детали' : 'детали и запись'}</button>`}
+                ${booked && isV2() ? ticketHtml(ev) : `<button type="button" class="rd-cta" id="rdHeroCta">${booked ? 'ты идёшь · детали' : 'открыть хайк'}</button>`}
             </div>
         </div>`;
 }
@@ -445,7 +446,13 @@ export function wireRdHomeTop() {
         return;
     }
     const open = () => { haptic(); log('rd: ближайшее событие', !owner, state.user, { date: ev.hike.date }); showBottomSheet(ev.index); };
-    document.getElementById('rdHeroCta')?.addEventListener('click', open);
+    const cta = document.getElementById('rdHeroCta');
+    cta?.addEventListener('click', open);
+    if (cta && state.user?.id && window.Telegram?.WebApp?.initData &&
+        !state.hikeBookingStatus?.[ev.index] && state.pendingInvite?.date !== ev.hike.date &&
+        !cta.parentElement.querySelector('.next-hike-toggle')) {
+        mountNextHike(cta.parentElement, ev.hike.date);
+    }
     // записан: вся карточка открывает шторку хайка (кроме билета и «ещё запись»)
     const heroEl = document.getElementById('rdHero');
     heroEl?.querySelector('.rd-ticket, .rd-pass-open')?.addEventListener('click', e => {
