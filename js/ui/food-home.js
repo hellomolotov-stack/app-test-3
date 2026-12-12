@@ -1,3 +1,4 @@
+import { shopPaused } from './shop-paused.js';
 // «продукты домой, на хайкинг и в зал»: блок в «привилегиях» – магазин «Жить здорово» (−10% по карте интеллигента).
 // Всем владельцам карты (09.11): шапка, поиск, разделы сайта, счётчик экономии по карте. Нажатия логируются.
 import { haptic, openLink } from '../utils.js';
@@ -20,11 +21,12 @@ const TILES = [
 
 // блок «продукты домой, на хайкинг и в зал» – всем владельцам карты (09.11)
 export function foodHomeEnabled() {
-    return state.userCard?.status === 'active';
+    return !shopPaused && state.userCard?.status === 'active';
 }
 // подписанный ID карты – для следующего шага (скидка в обычной корзине); пока только прикладываем к ссылке
 let cardToken = '';
 function prefetchCardToken() {
+    if (shopPaused) return;
     if (cardToken || state.userCard?.status !== 'active') return;
     fetchWithTimeout('/api/dc-loyalty', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'app_card', initData: window.Telegram?.WebApp?.initData || '' }) })
@@ -41,6 +43,7 @@ function shopLink(path, params = {}) {
 }
 // открыть магазин: если номер карты ещё не пришёл – подождать его (до 2,5 с), чтобы скидка не потерялась
 async function openShop(path, params, action) {
+    if (shopPaused) return;
     if (!cardToken && state.userCard?.status === 'active') {
         prefetchCardToken();
         for (let i = 0; i < 25 && !cardToken; i++) await new Promise(r => setTimeout(r, 100));
@@ -75,6 +78,7 @@ export function foodHomeHtml() {
 }
 
 export function bindFoodHome(root = document) {
+    if (shopPaused) return;
     const block = root.querySelector('#fhBlock');
     if (!block) return;
     prefetchCardToken();
