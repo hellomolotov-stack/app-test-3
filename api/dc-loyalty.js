@@ -1,6 +1,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const { LoyaltyError, signCard, verifyCard, transact } = require('../lib/dietcakes-loyalty/ledger');
+const { issueWebTicket, readWebTicket, redeemWebTicket } = require('../lib/dietcakes-loyalty/web-ticket');
 const { DATABASE, firebaseStore } = require('../lib/dietcakes-loyalty/firebase-store');
 const PILOT_IDS = ['163665735', '7845375334'];
 const ids = value => String(value || '').split(',').map(x => x.trim()).filter(x => /^\d{1,16}$/.test(x));
@@ -103,7 +104,7 @@ function createHandler(deps) {
             } catch { return res.status(503).json({ error: 'service_unavailable' }); }
         }
         // Приложение клуба: владелец карты получает свой QR для кассы. Личность – только из подписанных данных Telegram.
-        if (body.action === 'app_card') {
+        if (body.action === 'app_card' || body.action === 'app_shop_card') {
             const user = deps.verifyInitData(String(body.initData || ''));
             if (!user || !/^\d{1,16}$/.test(String(user.id))) return res.status(401).json({ error: 'unauthorized' });
             const uid = String(user.id);
@@ -111,6 +112,9 @@ function createHandler(deps) {
             try {
                 if (!await deps.activeMember(uid)) return res.status(403).json({ error: 'inactive_card' });
             } catch { return res.status(503).json({ error: 'service_unavailable' }); }
+            if (body.action === 'app_shop_card' && env.DC_WEB_HANDOFF_ENABLED === '1') {
+                return res.status(200).json(issueWebTicket(uid, env.DC_CARD_SIGNING_KEY, deps.now ? deps.now() : Date.now()));
+            }
             const card = signCard(uid, env.DC_CARD_SIGNING_KEY);
             return res.status(200).json({ url: `https://t.me/yaltahiking_bot?start=${card}`, mode });
         }
@@ -166,6 +170,20 @@ function createHandler(deps) {
         if (store && action === 'card') return res.status(403).json({ error: 'action_forbidden' });
         if (bot && !allowed) return res.status(403).json({ error: 'cashier_forbidden' });
         if (store && action === 'health') return res.status(200).json({ ok: true });
+        if (store && action === 'redeem_shop_card') {
+            if (env.DC_ONLINE_ENABLED !== '1') return res.status(503).json({ error: 'online_disabled' });
+            if (typeof body.session !== 'string' || !/^[a-f0-9]{64}$/.test(body.session)) return res.status(400).json({ error: 'invalid_session' });
+            try {
+                const now = deps.now ? deps.now() : Date.now();
+                const ticket = readWebTicket(body.ticket, env.DC_CARD_SIGNING_KEY, now);
+                if (mode === 'pilot' && !PILOT_IDS.includes(ticket.uid)) return res.status(403).json({ error: 'pilot_card_only' });
+                if (!await deps.activeMember(ticket.uid)) return res.status(403).json({ error: 'inactive_card' });
+                await redeemWebTicket(deps.webTickets(), ticket, body.session, now);
+                return res.status(200).json({ card: signCard(ticket.uid, env.DC_CARD_SIGNING_KEY) });
+            } catch (error) {
+                return res.status(error instanceof LoyaltyError ? error.status : 503).json({ error: error instanceof LoyaltyError ? error.code : 'service_unavailable' });
+            }
+        }
         if (store && action === 'hike_order') {
             const order = cleanOrder(body.order);
             if (!order) return res.status(400).json({ error: 'invalid_order' });
@@ -219,7 +237,7 @@ function createHandler(deps) {
             // Operational metadata only: never log bodies, identifiers, signatures or keys.
             let body = req.body;
             try { if (typeof body === 'string') body = JSON.parse(body); } catch { body = null; }
-            const actions = ['app_card', 'app_ref', 'box_status', 'health', 'quote', 'status', 'reserve', 'confirm', 'cancel', 'refund', 'card', 'hike_order', 'hike_cancelled', 'box_choice', 'staff_invite', 'staff_join', 'staff_list', 'staff_remove', 'staff_ids'];
+            const actions = ['app_card', 'app_shop_card', 'redeem_shop_card', 'app_ref', 'box_status', 'health', 'quote', 'status', 'reserve', 'confirm', 'cancel', 'refund', 'card', 'hike_order', 'hike_cancelled', 'box_choice', 'staff_invite', 'staff_join', 'staff_list', 'staff_remove', 'staff_ids'];
             const headers = req.headers || {};
             const report = { event: 'dc_loyalty_result', action: req.method === 'GET' ? 'cron' : actions.includes(body && body.action) ? body.action : 'unknown',
                 status, duration_ms: Math.max(0, Date.now() - started),
@@ -280,6 +298,7 @@ module.exports = createHandler({
         await Promise.all(recipients.map(id => this.message(id, text)));
     },
     verifyInitData(initData) { const token = process.env.TELEGRAM_BOT_TOKEN; return token ? require('./tg-auth').verifyInitData(initData, token) : null; },
+    webTickets() { const { getAccessToken } = require('./club-content'); return firebaseStore(getAccessToken, 'dietcakesWebTickets'); },
     store(mode) { const { getAccessToken } = require('./club-content'); return firebaseStore(getAccessToken, mode === 'pilot' ? 'dietcakesLoyaltyPilot' : 'dietcakesLoyalty'); },
     async activeMember(uid) {
         const { getAccessToken } = require('./club-content');
