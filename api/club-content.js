@@ -316,7 +316,7 @@ module.exports = async (req, res) => {
             }
         }
         // текст сообщения «открыли запись» (lib/booking-open-message.js): прочитать / прислать себе пример
-        if (body.action === 'booking_open_get' || body.action === 'booking_open_test') {
+        if (body.action === 'route_subscribers' || body.action === 'booking_open_get' || body.action === 'booking_open_test') {
             const date = String(body.date || '');
             if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'плохая дата' });
             const msg = require('../lib/booking-open-message');
@@ -327,6 +327,13 @@ module.exports = async (req, res) => {
                     if (!r.ok) throw new Error('read failed');
                     return r.json();
                 };
+                if (body.action === 'route_subscribers') {
+                    const list = await get(`hike_waitlist/${date}`);
+                    const rows = Object.entries(list || {}).filter(([id, row]) => /^[1-9]\d*$/.test(id) && row)
+                        .map(([id, row]) => ({ id, notified: !!row.notified_at, name: row.name || row.username || '' }));
+                    res.setHeader('Cache-Control', 'no-store');
+                    return res.status(200).json({ rows });
+                }
                 if (body.action === 'booking_open_get') return res.status(200).json({ text: (await get(`booking_open_text/${date}`)) || '', button: (await get(`booking_open_button/${date}`)) || '', default: msg.DEFAULT, defaultButton: msg.BUTTON });
                 const hike = (await get(`hikes/${date}`)) || {};
                 const html = msg.render(String(body.text || '').slice(0, 1500), { name: String(user.first_name || ''), title: String(body.title || hike.title || ''), date, startTime: String(body.start_time || hike.start_time || '') });
