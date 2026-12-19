@@ -9083,3 +9083,22 @@ button.rd-pass-meeting { cursor: pointer; }
 .adm-roster-title span { color: var(--yellow); }
 #admNextHike .adm-person, #admPeople .adm-person { align-items: center; cursor: default; }
 #admNextHike .adm-link, #admPeople .adm-link { max-width: 46%; }
+
+.adm .adm-fold, .adm .adm-change {
+    margin: 14px 0;
+    padding: 12px 14px;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 16px;
+    background: rgba(255,255,255,.045);
+    overflow-wrap: anywhere;
+}
+.adm :is(.adm-fold,.adm-change) summary { padding: 8px 0; font-size: 15px; font-weight: 600; cursor: pointer; }
+.adm :is(.adm-fold,.adm-change) .adm-hint { margin: 8px 0; line-height: 1.45; }
+.adm :is(.adm-fold,.adm-change) .adm-check { display:flex; align-items:center; gap:10px; white-space:normal; }
+.adm .adm-change .adm-wl-row { padding: 4px 0; font-size:14px; }
+.adm .adm-change b { color:var(--yellow); font-size:18px; }
+.adm .adm-fold .adm-ghost { min-height:44px; white-space:normal; padding:8px; }
+.adm .adm-fold .adm-wl { max-height:190px; overflow-y:auto; font-size:14px; }
+.adm #admNotice { border-color:rgba(217,253,25,.45); scroll-margin-top:65px; }
+.adm #admNotice > summary { color:var(--yellow); }
+.adm #admNotice [data-send] { margin-top:10px; width:100%; }

@@ -775,7 +775,7 @@ function wireBookingText(body, d) {
         btn.disabled = true; btn.textContent = 'отправляю…';
         try { await bookingCall({ action: 'booking_open_test', date: d.date, text: ta.value, button: d.booking_btn || '', title: d.title, start_time: d.start_time }); toast('пример в боте ✓'); haptic(); }
         catch (err) { toast(err.message, true); }
-        btn.disabled = false; btn.textContent = '📨 прислать себе пример';
+        btn.disabled = false; btn.textContent = 'пример себе';
     });
 }
 async function saveBookingOpens(date, at, original, text, button) {
@@ -1037,11 +1037,11 @@ function trackSectionHtml(d) {
 }
 
 // ---------- редактор хайка ----------
-function openEditor(date) {
+function openEditor(date, previousTitle = null) {
     const stored = date && state.hikesData?.[date];
     const h = date ? { ...(stored || {}), date } : null;
     draft = h ? {
-        announcementOnly: !stored,
+        announcementOnly: !stored, previousTitle,
         original: date,
         date,
         title: h.title || '',
@@ -1077,6 +1077,7 @@ function openEditor(date) {
         cancelled: false, woman: false, city: false, track: null, trackChanged: false, trackStats: null,
         route_id: '', routeMode: 'none', templateNote: ''
     };
+    draft.noticeInitial = { ...draft };
     view = { tab: 'hikes', sub: 'edit' };
     render();
 }
@@ -1186,7 +1187,8 @@ function renderEditor(body) {
             <option value="">— выберите хайк —</option>
             ${cloneChoices().map(h => `<option value="${esc(h.date)}">${esc(h.title)} · ${esc(dateLabel(h.date))}</option>`).join('')}
         </select></label>` : ''}
-        <label class="adm-field"><span>маршрут</span><select id="admRoute">
+        <div class="adm-roster-title">маршрут и встреча</div>
+        <label class="adm-field"><span>маршрут из каталога</span><select id="admRoute">
             <option value="">— выберите маршрут —</option>
             ${catalogRoutes().map(r => `<option value="${esc(r.id)}" ${d.routeMode === 'catalog' && String(d.route_id) === String(r.id) ? 'selected' : ''}>${esc(r.title)}</option>`).join('')}
             <option value="__gpx" ${d.routeMode === 'gpx' ? 'selected' : ''}>свой маршрут (GPX)</option>
@@ -1195,18 +1197,24 @@ function renderEditor(body) {
         ${field('date', 'дата', 'type="date"' + (d.announcementOnly ? ' readonly' : ''))}
         <div id="admDateNote">${dateNoteHtml()}</div>
         ${field('title', 'название', 'placeholder="хайк на Ай-Петри"')}
-        <div class="adm-hint">без названия событие показывается заглушкой. «🌧️ дата перенесена» работает и для хайка с названием – запись закрывается, в ленте дождик:</div>
+        <div class="adm-hint">без названия в календаре будет анонс. «хайк перенесён» закроет запись. при замене маршрута на ту же дату оставь эту кнопку выключенной</div>
         <div class="adm-chips">${PLACEHOLDER_EMOJI.map(([e, l]) => `<button class="adm-chip${d.emoji === e ? ' is-on' : ''}" data-emoji="${e}">${l}</button>`).join('')}</div>
-        <label class="adm-field"><span>время старта</span><input data-k="start_time" type="time" value="${normalizeHikeStartTime(d.start_time) ?? ''}"></label>
-        ${field('booking_opens', 'когда откроется запись', 'type="datetime-local"')}
-        <div class="adm-hint">пусто – запись открыта сразу. до этого времени название и дата видны, а детали закрыты и вместо записи кнопка «хочу на этот хайк». при заданном времени подписавшимся придёт сообщение ниже. время московское</div>
-        <label class="adm-field"><span>сообщение подписчикам об открытии записи</span><textarea id="admBookingText" rows="7" maxlength="1500" placeholder="текст по умолчанию">${esc(d.booking_text ?? '')}</textarea></label>
+        <label class="adm-field"><span>время старта по Москве</span><input data-k="start_time" type="time" value="${normalizeHikeStartTime(d.start_time) ?? ''}"></label>
+        ${field('location_link', 'точка сбора (ссылка на карту)', 'placeholder="https://…"')}
+        ${field('capacity', 'количество мест', 'placeholder="10 по умолчанию" inputmode="numeric"')}
+        <div class="adm-roster-title">открытие записи</div>
+        ${field('booking_opens', 'дата и время по Москве', 'type="datetime-local"')}
+        <div class="adm-hint">оставь пустым, чтобы открыть запись сразу. до указанного времени видны только название, дата и кнопка «хочу на этот хайк»</div>
+        <details class="adm-fold"><summary>первое сообщение подписчикам</summary>
+        <div class="adm-hint">повторно тем, кто уже получил анонс, оно не придёт. о замене маршрута можно написать отдельно под кнопкой сохранения</div>
+        <label class="adm-field"><span>текст при открытии записи</span><textarea id="admBookingText" rows="7" maxlength="1500" placeholder="текст по умолчанию">${esc(d.booking_text ?? '')}</textarea></label>
         <div class="adm-hint">{имя} – имя человека, {название} – название хайка жирным, {дата} – «воскресенье, 22 ноября · 12:00». стереть всё – вернётся текст по умолчанию</div>
         <label class="adm-field"><span>текст кнопки под сообщением</span><input id="admBookingBtn" maxlength="40" placeholder="открыть хайк" value="${esc(d.booking_btn ?? '')}"></label>
         <div class="adm-hint">кнопка открывает этот хайк в приложении. пусто – «открыть хайк»</div>
-        <div class="adm-row2"><button type="button" class="adm-ghost" id="admBookingTest">📨 прислать себе пример</button><button type="button" class="adm-ghost" id="admBookingReset">вернуть стандартные текст и кнопку</button></div>
-        ${field('capacity', 'мест (пусто – 10)', 'placeholder="10" inputmode="numeric"')}
-        ${field('tags', 'теги через запятую', 'placeholder="умеренно, 10 км, 4-5 часов, без пропуска"')}
+        <div class="adm-row2"><button type="button" class="adm-ghost" id="admBookingTest">пример себе</button><button type="button" class="adm-ghost" id="admBookingReset">сбросить оба поля</button></div>
+        </details>
+        <div class="adm-roster-title">карточка хайка</div>
+        ${field('tags', 'сложность, расстояние и время через запятую', 'placeholder="умеренно, 10 км, 4-5 часов, без пропуска"')}
 
         <div class="adm-label">🗺 трек маршрута</div>
         ${trackSectionHtml(d)}
@@ -1220,17 +1228,19 @@ function renderEditor(body) {
         <div class="adm-hint">до трёх эмоджи – получится картинка, как у прошлых событий: эмоджи в ряд на прозрачном фоне</div>
         ${field('image', 'картинка (ссылка)', 'placeholder="https://i.postimg.cc/…"')}
         ${d.image ? `<img class="adm-img" src="${esc(d.image)}" alt="">` : ''}
-        ${field('feature_tags', '🟡 жёлтые плашки в «особенностях» (через запятую)', 'placeholder="мастермайнд, дыхание по Хофу, саммари"')}
+        ${field('feature_tags', 'особенности хайка через запятую', 'placeholder="мастермайнд, дыхание по Хофу, саммари"')}
         ${area('features', 'о маршруте', 5)}
         ${area('access', 'как добраться', 4)}
         ${area('details', 'детали', 3)}
-        ${field('location_link', 'точка сбора (ссылка на карту)')}
+
+        <details class="adm-fold" ${d.original && d.original < moscowDateKey() ? 'open' : ''}><summary>после хайка</summary>
         ${field('report_link', 'отчёт (ссылка на пост)', 'placeholder="https://t.me/yaltahiking/…"')}
         ${field('letter_link', '✉️ письмо после хайка (ссылка на сообщение в чате)', 'placeholder="https://t.me/yaltahikingchat/…"')}
         <div class="adm-hint">у прошедшего хайка появится конверт «письмо Макса» – в ленте и в шторке хайка</div>
         ${field('summary_link', '🧠 саммари мастермайнда (ссылка)', 'placeholder="https://…"')}
         ${field('summary_title', 'название саммари', 'placeholder="как в блоке «саммари мастермайнда»"')}
         ${hikeSummaryFields(d)}
+        </details>
         <div class="adm-checks">${check('cancelled', 'отменён')}${check('woman', 'женский хайк')}${check('city', 'городское событие')}</div>
         ${d.city ? `<div class="adm-label">эмоджи события</div>
             <div class="adm-chips">${CITY_EMOJI.map(e => `<button class="adm-chip adm-emo${(d.emoji || '🥂') === e ? ' is-on' : ''}" data-city-emoji="${e}">${e}</button>`).join('')}</div>
@@ -1240,6 +1250,10 @@ function renderEditor(body) {
             <div class="adm-hphoto" id="admHikePhoto">${hikePhotoHtml(d.original)}</div>
             <div class="adm-hint">одно фото с хайка – станет обложкой дня в календаре. сохраняется сразу, без кнопки «сохранить»</div>` : ''}
 
+        ${isTrail && d.original >= moscowDateKey() ? `<div class="adm-note adm-change">
+            <label class="adm-check"><input type="checkbox" data-k="prepareNotice" ${d.prepareNotice ? 'checked' : ''}><span>подготовить сообщение о замене маршрута</span></label>
+            <div class="adm-hint">проверь время, точку сбора и описание. после сохранения откроется черновик, отправку подтвердишь отдельно</div>
+        </div>` : ''}
         <button class="btn btn-yellow adm-primary adm-save" id="admSave">сохранить</button>
         <div class="adm-error" id="admSaveError" hidden></div>
         ${d.original && !d.announcementOnly && d.original <= todayStr() && !d.city && !d.book_club ? '<button class="adm-ghost adm-ach-grant" id="admAchGrant">🏅 выдать ачивку участникам</button>' : ''}
@@ -1320,6 +1334,19 @@ function renderEditor(body) {
                 else showMap();
             });
         } else showMap();
+    }
+    if (isTrail && d.original >= moscowDateKey() && !d.cancelled && !/🌧/.test(d.emoji || '')) {
+        const host = body.querySelector('#admHikeWait');
+        host.insertAdjacentHTML('afterend', '<details class="adm-fold" id="admNotice"><summary>сообщить о замене маршрута</summary></details>');
+        const panel = body.querySelector('#admNotice');
+        panel.addEventListener('toggle', () => {
+            if (!panel.open || panel.querySelector('textarea')) return;
+            mountRouteNotice(panel, d);
+        });
+        if (d.previousTitle !== null) {
+            panel.open = true;
+            requestAnimationFrame(() => requestAnimationFrame(() => panel.scrollIntoView({ block: 'start' })));
+        }
     }
     if (d.original) {
         const bookedIds = loadPeople(body.querySelector('#admPeople'), d.original);
@@ -1499,6 +1526,8 @@ async function saveHike() {
     const opensAt = d.booking_opens ? `${d.booking_opens.slice(0, 16)}:00+03:00` : null;
     if (opensAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\+03:00$/.test(opensAt)) return showSaveError('время открытия записи – дата и время');
     if (opensAt && opensAt.slice(0, 10) > d.date) return showSaveError('запись должна открыться до дня хайка');
+    if (d.prepareNotice && (d.original !== d.date || !d.title.trim() || d.cancelled || d.city || /🌧/.test(d.emoji || '')))
+        return showSaveError('для замены нужен действующий хайк на той же дате. проверь название и статус');
     const btn = root.querySelector('#admSave');
     btn.disabled = true;
     btn.textContent = 'сохраняю…';
@@ -1550,6 +1579,10 @@ async function saveHike() {
         state.hikesData[d.date] = local;
         window.dispatchEvent(new Event('club:metrics-refresh'));
         toast(res.postponed ? `сохранено ✓ · о переносе написали: ${res.postponed}` : res.notified ? `сохранено ✓ · уведомили о записи: ${res.notified}` : 'сохранено ✓');
+        if (d.prepareNotice && draft === d && btn.isConnected) {
+            openEditor(d.date, base.title);
+            return;
+        }
         view = { tab: 'hikes' };
         render();
     } catch (err) {
@@ -1591,6 +1624,86 @@ async function loadNextHikePeople(el, date, bookedIds) {
     }
 }
 
+function mountRouteNotice(panel, d) {
+    const date = d.original;
+    const saved = state.hikesData[date];
+    const old = d.previousTitle && d.previousTitle !== saved.title ? `было: ${d.previousTitle}\nстало: ${saved.title}` : saved.title;
+    const text = d.noticeText ?? `мы поменяли маршрут 🏔\n\n${dateLabel(date)}\n${old}\n\nпосмотри, где встречаемся и как добраться 👇`;
+    panel.insertAdjacentHTML('beforeend', `
+        <div class="adm-hint">отдельное сообщение о сохранённом хайке «${esc(saved.title)}». отметки первого анонса сохранятся</div>
+        <label class="adm-field"><span>кому написать</span><select disabled></select></label>
+        <label class="adm-check"><input type="checkbox"><span>добавить записавшихся на хайк</span></label>
+        <label class="adm-field"><span>тип сообщения для настроек подписки</span><select data-kind><option value="important">важное изменение</option><option value="hike">анонс хайка</option></select></label>
+        <div class="adm-hint" role="status">считаю получателей…</div>
+        <details><summary>кто получит сообщение</summary><div class="adm-wl"></div></details>
+        <label class="adm-field"><span>сообщение в Telegram</span><textarea rows="6" maxlength="1500">${esc(text)}</textarea></label>
+        <div class="adm-hint">кнопка «открыть хайк» ведёт на ${dateLabel(date)}</div>
+        <button class="adm-ghost adm-wide" data-test>отправить себе</button>
+        <button class="btn btn-yellow adm-primary" data-send disabled>отправить</button>
+        <div class="adm-hint" role="alert"></div>`);
+    const get = sel => panel.querySelector(sel);
+    const mode = get('select'), kind = get('[data-kind]'), include = get('input'), input = get('textarea');
+    const status = get('[role=status]'), result = get('[role=alert]');
+    const test = get('[data-test]'), send = get('[data-send]');
+    let rows, members, booked, busy = false, ids = [];
+    input.oninput = () => { d.noticeText = input.value; };
+    function update() {
+        if (!rows) return;
+        const selected = rows.filter(r => mode.value === 'all' || r.notified);
+        const unique = new Map(selected.map(r => [r.id, r.name]));
+        if (include.checked) for (const r of booked) unique.set(r.id, r.name);
+        ids = [...unique.keys()].filter(id => members[id] && !preferenceBlocks(members[id].mp, kind.value));
+        const skipped = unique.size - ids.length;
+        status.textContent = `получателей без повторов ${ids.length}` + (skipped ? ` · недоступны боту или отключили такие сообщения ${skipped}` : '');
+        get('.adm-wl').innerHTML = ids.map(id => `<span>${esc(unique.get(id) || members[id].n || 'без имени')}</span>`).join('');
+        send.textContent = `отправить (${ids.length})`;
+        send.disabled = busy || !ids.length || !!d.noticeSent;
+    }
+    kind.onchange = mode.onchange = include.onchange = update;
+    include.disabled = true;
+    Promise.all([bookingCall({ action: 'route_subscribers', date }), adminCall('adminSegmentMembers', { hike_date: date })])
+        .then(([list, res]) => {
+            members = res.people || {};
+            booked = (res.segments?.hike || []).map(id => ({ id: String(id), name: members[id]?.n }));
+            rows = list.rows;
+            mode.innerHTML = `<option value="all">все подписчики (${rows.length})</option><option value="sent">уже получили анонс (${rows.filter(r => r.notified).length})</option>`;
+            mode.disabled = false;
+            include.disabled = !booked.length;
+            update();
+        }).catch(() => { status.textContent = 'не удалось загрузить получателей. открой хайк заново'; });
+    async function submit(self) {
+        const message = input.value.trim();
+        if (!message) { result.textContent = 'введи текст'; return; }
+        if (!self && (!ids.length || d.noticeSent || send.disabled)) return;
+        if (d.date !== date || d.title !== saved.title || d.cancelled || /🌧/.test(d.emoji || '') ||
+            ['location_link','start_time','route_id','access','features','details'].some(k => String(d[k] || '') !== String(d.noticeInitial[k] || ''))) {
+            result.textContent = 'сначала сохрани изменения в карточке хайка';
+            return;
+        }
+        const recipients = ids.slice();
+        busy = test.disabled = send.disabled = true;
+        try {
+            if (!self && !await confirmAsync(`Отправить сообщение о замене маршрута на ${dateLabel(date)}? Получателей: ${recipients.length}. Отменить отправку нельзя.`)) return;
+            if (!panel.isConnected) return;
+            result.textContent = 'отправляю…';
+            const response = await adminCall('adminBroadcast', {
+                text: esc(message), button: JSON.stringify({ type: 'app', startapp: 'hike_' + date, text: 'открыть хайк' }),
+                ...(self ? { segment: 'test' } : { segment: 'custom', ids: JSON.stringify(recipients),
+                    kind: kind.value, hike_date: date, segment_label: 'замена маршрута ' + date })
+            });
+            if (!self) d.noticeSent = true;
+            result.textContent = self ? (response.sent ? 'пример отправлен тебе' : 'пример не дошёл') : `отправлено ${response.sent} из ${recipients.length}`;
+        } catch (err) {
+            result.textContent = err.message + (self ? '' : '. проверь историю рассылок перед повтором');
+        } finally {
+            busy = test.disabled = false;
+            update();
+        }
+    }
+    test.onclick = () => submit(true);
+    send.onclick = () => submit(false);
+}
+
 async function loadPeople(el, date) {
     if (!el) return;
     try {
@@ -1601,9 +1714,14 @@ async function loadPeople(el, date) {
         const carried = waitlist.filter(w => w.carried_from);
         // кто просил сообщить об открытии записи – для заглушки это главное; перенесённые с отменённой даты помечены
         const waitHtml = waitlist.length
-            ? `<div class="adm-note">🔔 ждут открытия записи: <b>${waiting.length}</b>${carried.length ? ` · из них перенесены с других дат: ${carried.length}` : ''}${waitlist.length > waiting.length ? ` (уже уведомили: ${waitlist.length - waiting.length})` : ''}${waiting.length && !state.hikesData?.[date]?.title ? '<br>добавьте название хайка и настройте открытие записи' : ''}
-                ${carry?.to ? `<br>↪ при отмене перенесены на ${dateLabel(carry.to)}: ${carry.moved}` : carry?.pending ? '<br>↪ перенесём на следующий хайк, как только он появится в календаре' : ''}
-                <div class="adm-wl">${waitlist.map(w => `<div class="adm-wl-row"><span>${esc(w.name || 'без имени')}${w.username ? ` <i>@${esc(w.username)}</i>` : ''}</span>${w.carried_from ? `<span class="adm-flag is-carry">↪ с ${dateLabel(w.carried_from)}</span>` : '<span class="adm-flag">сам</span>'}</div>`).join('')}</div></div>`
+            ? `<div class="adm-note adm-change">
+                <div class="adm-wl-row">подписались на анонс <b>${waitlist.length}</b></div>
+                <div class="adm-wl-row">анонс отправлен <strong>${waitlist.length - waiting.length}</strong></div>
+                <div class="adm-wl-row">ещё не отправлен <strong>${waiting.length}</strong></div>
+                ${carried.length ? `<div class="adm-hint">с других дат перенесли ${carried.length} из ${waitlist.length}</div>` : ''}
+                ${carry?.to ? `перенесены на ${dateLabel(carry.to)} (${carry.moved})` : carry?.pending ? 'перенесём на следующий хайк, когда он появится в календаре' : ''}
+                <details ${waiting.length === waitlist.length ? 'open' : ''}><summary>список подписчиков</summary>
+                <div class="adm-wl">${waitlist.map(w => `<div class="adm-wl-row"><span>${esc(w.name || 'без имени')}${w.username ? ` <i>@${esc(w.username)}</i>` : ''}${w.carried_from ? `<br>с ${dateLabel(w.carried_from)}` : ''}</span><span class="adm-flag">${w.notified ? 'отправлено' : 'ждёт'}</span></div>`).join('')}</div></details></div>`
             : '<div class="adm-hint">пока никто не подписался на уведомление</div>';
         const count = el.parentElement.querySelector('#admBookedCount');
         if (count) {
@@ -2364,6 +2482,10 @@ function personMeta(p, now) {
 // bc.add – люди, добавленные вручную поиском по имени
 const bcSegs = () => [bc.segment, ...(bc.extra || [])].filter(Boolean);
 const bcHas = k => bcSegs().includes(k);
+function preferenceBlocks(pref, kind) {
+    return pref === 'none' || (pref === 'hikes' && kind !== 'hike') || (pref === 'important' && kind !== 'important');
+}
+
 function bcRecipients() {
     const segs = audience?.segments || {};
     const base = [...new Set([...bcSegs().flatMap(k => segs[k] || []), ...Object.keys(bc.add || {})].map(String))];
@@ -2371,13 +2493,7 @@ function bcRecipients() {
     bc.excl.forEach(k => (segs[k] || []).forEach(id => { if (!exBy[id]) exBy[id] = k; }));
     // настройка человека «как часто писать» (бот спрашивает после первой рассылки) против типа сообщения
     const people = audience?.people || {};
-    const prefBlocks = id => {
-        const p = people[id]?.mp;
-        if (p === 'none') return true;
-        if (p === 'hikes') return bc.kind !== 'hike';
-        if (p === 'important') return bc.kind !== 'important';
-        return false;
-    };
+    const prefBlocks = id => preferenceBlocks(people[id]?.mp, bc.kind);
     const final = [], bySeg = [], manual = [], byPref = [];
     base.forEach(id => {
         if (exBy[id]) bySeg.push(id);
