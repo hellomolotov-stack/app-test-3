@@ -10,15 +10,19 @@ const profiles = {
     '104': { name: 'Ранее награждён', userId: 104 },
 };
 const members = { '102': { user_id: '102', hikes_count: 0 } };
+const payments = {}, receipts = {};
 const records = {}, revisions = {};
 let writes = 0, profileReadFails = false;
 const copy = value => value == null ? null : JSON.parse(JSON.stringify(value));
 const version = id => revisions[id] ? `version_${revisions[id]}` : 'null_etag';
-const handler = createHandler({ getAccessToken: async () => 'fake-db-token', fetch: async (url, options = {}) => {
+// noShows uses global fetch, while hikeCount also uses the injected adapter.
+const fakeDatabase = async (url, options = {}) => {
     const path = new URL(url).pathname.slice(1).replace(/\.json$/, '');
     assert.equal(options.headers.Authorization, 'Bearer fake-db-token');
     if (path === 'clubAchievements') return Response.json(copy(records));
-    if (path === 'hikes' || path.startsWith('userRegistrations/')) return Response.json({});
+    if (path === 'pending_payments') return Response.json(copy(payments));
+    if (path.startsWith('cardPaymentReceipts/')) return Response.json(copy(receipts[path]));
+    if (['hikes', 'hikeParticipants', 'noShows'].includes(path) || path.startsWith('hikeHistory/') || path.startsWith('userRegistrations/')) return Response.json({});
     if (path.startsWith('members/')) return Response.json(copy(members[path.split('/')[1]]));
     if (path.startsWith('userProfiles/')) {
         if (profileReadFails) return new Response('', { status: 503 });
@@ -33,7 +37,9 @@ const handler = createHandler({ getAccessToken: async () => 'fake-db-token', fet
         return Response.json(copy(records[id]));
     }
     return Response.json(copy(records[id]), { headers: { etag: version(id) } });
-} });
+};
+global.fetch = fakeDatabase;
+const handler = createHandler({ getAccessToken: async () => 'fake-db-token', fetch: fakeDatabase });
 function signed(id) {
     const params = new URLSearchParams({ user: JSON.stringify({ id, first_name: `Тест ${id}` }), auth_date: String(Math.floor(Date.now() / 1000)) });
     const data = [...params.entries()].map(([k, v]) => `${k}=${v}`).sort().join('\n');
@@ -65,6 +71,20 @@ const grants = id => Object.values(records).filter(record => record.title === '�
     assert.equal(cardHolder.status, 200);
     assert.ok(cardHolder.body.granted.includes('показал себя клубу'), 'Card ownership is not required or disqualifying');
     assert.equal(grants('102')[0].id, award.id, 'Both groups share the same badge definition');
+
+    const ownerBadge = 'владелец карты интеллигента';
+    assert.ok(cardHolder.body.granted.includes(ownerBadge), 'Existing card without a recent purchase');
+    members['106'] = { user_id: '106', hikes_count: 0 };
+    profiles['106'] = { name: 'Новая карта', userId: 106 };
+    payments.newCard = { completed: true, user_id: '106', card_type: 'season', paid_at: 1800000000 };
+    const unclaimed = await claim(106);
+    assert.equal(unclaimed.status, 200);
+    assert.ok(unclaimed.body.granted.includes('показал себя клубу'));
+    assert.ok(!unclaimed.body.granted.includes(ownerBadge), 'No card badge until receipt confirmation');
+    receipts['cardPaymentReceipts/106/newCard'] = { claimedAt: 1800000001 };
+    assert.ok((await claim(106)).body.granted.includes(ownerBadge));
+    assert.ok(!(await claim(106)).body.granted.includes(ownerBadge), 'Receipt cannot earn a second badge');
+    assert.equal(grants('106').length, 1);
 
     const absent = await claim(103);
     assert.equal(absent.status, 200);

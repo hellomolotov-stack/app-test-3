@@ -71,7 +71,7 @@ const items = Array.from({ length: 5 }, (_, i) => ({ ...medal, id: 'fixture-'+i,
             await page.locator('.ach-slide img').first().evaluate(img=>img.decode());
             await page.waitForTimeout(350);
             assert.ok((await page.locator('.ach-desc').textContent()).includes(medal.description));
-            await page.screenshot({path:`/private/tmp/canonical-transparent-medal-${width}.png`});
+            await page.screenshot({path:require('./_screenshots.cjs')(`canonical-transparent-medal-${width}.png`)});
             assert.equal(await page.locator('.ach-sheet').evaluate(el=>el.scrollWidth>el.clientWidth), false);
             await page.locator('[data-dot="4"]').click();
             await page.locator('.ach-name').filter({hasText:'ачивка 5'}).waitFor();

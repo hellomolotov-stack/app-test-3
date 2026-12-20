@@ -55,7 +55,7 @@ async function swipe(page, selector, delta) {
             await page.waitForTimeout(150);
             assert.ok(await page.locator('.zp-scroll').evaluate(el => el.scrollHeight <= el.clientHeight + 1 || el.scrollTop > 0), 'Overflowing guide content scrolls with a real touch gesture');
             assert.equal(await page.locator('#bottomSheetContent').evaluate(el => el.scrollTop), before);
-            await page.screenshot({ path: `/private/tmp/zapovednik-guide-${width}.png` });
+            await page.screenshot({ path: require('./_screenshots.cjs')(`zapovednik-guide-${width}.png`) });
             await page.locator('.zp-x').click();
             await page.waitForFunction(() => !document.querySelector('.zp-overlay'));
             assert.equal(await page.locator('#bottomSheetContent').evaluate(el => el.scrollTop), before);

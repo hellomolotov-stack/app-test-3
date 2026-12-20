@@ -59,7 +59,7 @@ const hikes = {
             assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<5,'No delayed restore jump after arrival');
             assert.deepEqual(writes, [], 'Opening actual app must not set the bell automatically');
             assert.deepEqual(errors, [], 'Actual startup has no uncaught errors');
-            await page.screenshot({ path: `/private/tmp/hof-startup-${member ? 'member' : 'guest'}.png` });
+            await page.screenshot({ path: require('./_screenshots.cjs')(`hof-startup-${member ? 'member' : 'guest'}.png`) });
             await page.close();
         }
         console.log('Actual Hof app startup: member and guest, delayed Firebase, smooth centered arrival, no late restore or subscription: PASS');

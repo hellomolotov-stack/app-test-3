@@ -86,7 +86,7 @@ const handler = createHandler({ getAccessToken: async () => 'fixture', fetch: as
             assert.equal(await page.locator('.aw-people script').count(), 0, 'Profile text never becomes HTML');
             await page.locator('#awSearch').fill('');
             assert.equal(await page.locator('.aw-admin').evaluate(el => el.scrollWidth > el.clientWidth + 1), false, 'No horizontal overflow');
-            await page.screenshot({ path: '/private/tmp/achievements-admin-form-' + width + '.png', fullPage: true });
+            await page.screenshot({ path: require('./_screenshots.cjs')('achievements-admin-form-' + width + '.png'), fullPage: true });
             failSave = true;
             await page.locator('#awSave').click();
             await page.locator('#awError').filter({ hasText: 'не удалось сохранить' }).waitFor();
@@ -103,7 +103,7 @@ const handler = createHandler({ getAccessToken: async () => 'fixture', fetch: as
             assert.equal(records[id].recipients['101'].issuedAt, undefined);
             await page.getByText(/черновик · ожидает медаль/).waitFor();
             assert.equal(records[id].rarity, 'mythical');
-            await page.screenshot({ path: '/private/tmp/achievements-admin-saved-' + width + '.png', fullPage: true });
+            await page.screenshot({ path: require('./_screenshots.cjs')('achievements-admin-saved-' + width + '.png'), fullPage: true });
             await page.locator('#awEditSaved').click();
             await page.locator('[data-name="104"]').waitFor();
             assert.equal(await page.locator('[data-name="104"]').inputValue(), 'Мария на медали');

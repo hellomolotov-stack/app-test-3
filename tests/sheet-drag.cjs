@@ -54,7 +54,7 @@ async function geometry(page) {
             assert.equal(during.scrollTop,0);
             assert.ok(during.top>before.top+30);
             assert.ok(Math.abs((during.contentTop-during.top)-(before.contentTop-before.top))<1,'Header/content gap must not grow');
-            await page.screenshot({path:`/private/tmp/hike-sheet-pull-${width}.png`});
+            await page.screenshot({path:require('./_screenshots.cjs')(`hike-sheet-pull-${width}.png`)});
             await page.evaluate(()=>{touch('touchmove',520);touch('touchend',520);});
             await page.waitForFunction(()=>!document.querySelector('.bottom-sheet-overlay'));
             assert.equal(await page.locator('.floating-sheet-buttons').count(),0);

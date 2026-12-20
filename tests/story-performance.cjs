@@ -1,20 +1,23 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+const bundle = require('./_app-bundle.cjs');
 const vm = require('node:vm');
 
 const fastTimer = (fn, ms) => setTimeout(fn, ms / 100);
-const story = fs.readFileSync('js/ui/story.js', 'utf8');
-const statsSource = story.slice(story.indexOf('function kmLength('), story.indexOf('const fmt ='))
-    .replace("import('./calendar.js')", 'Promise.resolve({hikeTrackPoints: h => h.track.coords})');
-const calendar = fs.readFileSync('js/ui/calendar.js', 'utf8');
-const snapshotSource = calendar.slice(calendar.indexOf('const storyMapSnapshots ='), calendar.indexOf('const FEED_SNAP_KEY ='))
-    .replace('export function', 'function');
-
 (async () => {
     let requests = 0, aborted = 0;
     let response = { elevation: [100, 120, 110, 140, 130] };
     let hang = false;
+    const script = await bundle(`
+        import { trackStats } from './js/ui/story.js';
+        import { snapshotHikeMap } from './js/ui/calendar.js';
+        Object.assign(globalThis, { trackStats, snapshotHikeMap });
+    `, {
+        'js/ui/calendar.js': 'initHikeMap = (...args) => globalThis.createMap(...args);',
+        'js/ui/maplibre-loader.js': 'ensureMapLibre = () => globalThis.loadSDK();',
+    });
     const stats = vm.createContext({
+        window: { addEventListener() {} }, document: { addEventListener() {} },
+        navigator: { userAgent: 'test' }, console, URLSearchParams, URL,
         AbortController, setTimeout: fastTimer, clearTimeout,
         fetch: async (url, { signal }) => {
             requests++;
@@ -22,7 +25,7 @@ const snapshotSource = calendar.slice(calendar.indexOf('const storyMapSnapshots 
             return hang ? new Promise(() => {}) : { ok: true, json: async () => response };
         }
     });
-    vm.runInContext(statsSource, stats);
+    vm.runInContext(script, stats);
     const hike = { track: { coords: [[44.4, 34], [44.41, 34], [44.42, 34], [44.43, 34], [44.44, 34]], km: 8.2, gain: 490 } };
     let result = await stats.trackStats(hike);
     assert.equal(result.gain, 490, 'Use the ascent already calculated from GPX');
@@ -52,17 +55,15 @@ const snapshotSource = calendar.slice(calendar.indexOf('const storyMapSnapshots 
 
     let maps = 0, removed = 0, hosts = 0, ready = true, layer = true;
     let sdk = Promise.resolve();
-    const context = vm.createContext({
-        setTimeout: fastTimer, clearTimeout,
-        getHikeTrack: h => h.track,
-        ensureMapLibre: () => sdk,
+    const context = Object.assign(stats, {
+        loadSDK: () => sdk,
         document: {
             body: { appendChild() { hosts++; } },
             createElement: kind => kind === 'div' ? { style: {}, remove() { hosts--; } } : {
                 getContext: () => ({ drawImage() {}, getImageData: () => ({ data: new Uint8Array(4000).fill(100) }) })
             }
         },
-        initHikeMap: () => {
+        createMap: () => {
             maps++;
             let render;
             return {
@@ -75,7 +76,6 @@ const snapshotSource = calendar.slice(calendar.indexOf('const storyMapSnapshots 
             };
         }
     });
-    vm.runInContext(snapshotSource, context);
     const first = context.snapshotHikeMap(hike);
     assert.equal(context.snapshotHikeMap(hike), first, 'Concurrent requests share a single map');
     const frame = await first;

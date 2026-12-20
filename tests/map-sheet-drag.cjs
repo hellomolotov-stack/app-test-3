@@ -1,17 +1,10 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { chromium } = require('./_playwright.cjs');
-// Use the application's pinned MapLibre version, downloaded from its existing CDN URLs.
-async function pinnedAsset(path, url) {
-    if (fs.existsSync(path)) return fs.readFileSync(path, 'utf8');
-    const response = await fetch(url);
-    if (!response.ok) throw new Error('Unable to load pinned MapLibre asset: ' + response.status);
-    return response.text();
-}
-const dragJs = fs.readFileSync('js/ui/sheet-drag.js', 'utf8').replace('export function', 'function');
-const calendar = fs.readFileSync('js/ui/calendar.js', 'utf8');
-const options = calendar.slice(calendar.indexOf('const MAP_TWO_FINGERS ='), calendar.indexOf('let _maplibreLoading'));
+const bundle = require('./_app-bundle.cjs');
 const fixture = `
+    import { initSheetDrag } from './js/ui/sheet-drag.js';
+    import { MAP_TWO_FINGERS } from './js/ui/calendar.js';
     initSheetDrag();
     window.resetMapSheet=async()=>{
         window.testMap?.remove();document.querySelector('.bottom-sheet-overlay')?.remove();
@@ -27,15 +20,17 @@ async function touch(session,type,points) {
     await session.send('Input.dispatchTouchEvent',{type,touchPoints:points.map((point,id)=>({...point,id}))});
 }
 (async()=>{
-    const mapJs = await pinnedAsset(process.env.MAPLIBRE_JS || '/private/tmp/club-maplibre-4.7.1.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js');
-    const mapCss = await pinnedAsset(process.env.MAPLIBRE_CSS || '/private/tmp/club-maplibre-4.7.1.css', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css');
+    const mapJs = fs.readFileSync(process.env.MAPLIBRE_JS || require.resolve('maplibre-gl'), 'utf8');
+    const mapCss = fs.readFileSync(process.env.MAPLIBRE_CSS || require.resolve('maplibre-gl/dist/maplibre-gl.css'), 'utf8');
+    const script = await bundle(fixture, { 'js/ui/calendar.js': 'export { MAP_TWO_FINGERS };' });
     const browser=await chromium.launch({channel:'chrome',headless:true});
     try {
         for(const width of [320,390]) {
             const page=await browser.newPage({viewport:{width,height:844},hasTouch:true,isMobile:true});
             const errors=[];page.on('pageerror',error=>errors.push(error.message));
+            await page.route('**/*', route => route.abort());
             await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><style>'+mapCss+fs.readFileSync('style.css','utf8')+'</style>');
-            await page.addScriptTag({content:mapJs});await page.addScriptTag({content:options+dragJs+fixture});
+            await page.addScriptTag({content:mapJs});await page.addScriptTag({content:script});
             await page.evaluate(()=>resetMapSheet());
             const rendered=await page.locator('canvas').evaluate(canvas=>{
                 const gl=canvas.getContext('webgl2')||canvas.getContext('webgl');
@@ -81,7 +76,7 @@ async function touch(session,type,points) {
             }
             assert.equal(await page.locator('.bottom-sheet-content-wrapper').evaluate(el=>el.scrollTop),50);
             assert.equal(await page.locator('.bottom-sheet.is-dragging').count(),1);
-            await page.screenshot({path:`/private/tmp/map-sheet-swipe-${width}.png`});
+            await page.screenshot({path:require('./_screenshots.cjs')(`map-sheet-swipe-${width}.png`)});
             await touch(session,'touchEnd',[]);
             await page.waitForFunction(()=>!document.querySelector('.bottom-sheet-overlay'));
             assert.deepEqual(errors,[]);await page.close();

@@ -21,7 +21,7 @@ const root=path.resolve(__dirname,'..');
   assert.equal(await page.locator('.ach-slide .route-repeat').textContent(),'×3');assert.equal(await page.locator('#strip .route-repeat').textContent(),'×3');
   const dates=await page.locator('.ach-meta').textContent();for(const date of ['23 ноября 2025','7 июня 2026','8 ноября 2026'])assert.ok(dates.includes(date));
   assert.equal(await page.locator('.ach-sheet').evaluate(e=>e.scrollWidth>e.clientWidth+1),false);
-  await page.waitForTimeout(600);await page.screenshot({path:'/private/tmp/route-repeat-'+width+'.png',fullPage:true});
+  await page.waitForTimeout(600);await page.screenshot({path:require('./_screenshots.cjs')('route-repeat-'+width+'.png'),fullPage:true});
   for(const v2 of [false,true]){await page.evaluate(v=>testShelf(v),v2);assert.equal(await page.locator('#myAchievements .mya-new, #myAchievements .vt-new').count(),0);assert.equal(await page.locator('#myAchievements .route-repeat').textContent(),'×3');const colors=await page.locator('#myAchievements .route-repeat').evaluate(e=>({bg:getComputedStyle(e).backgroundColor,color:getComputedStyle(e).color}));assert.equal(colors.bg,'rgb(217, 253, 25)');assert.equal(colors.color,'rgb(20, 24, 0)');}
   await page.evaluate(()=>testCollection());assert.ok(await page.locator('.acol-overlay .route-repeat').count()>0);await page.locator('[data-cat="routes"]').click();assert.equal(await page.locator('.bdg-g3 .route-repeat').textContent(),'×3');
   assert.deepEqual(errors,[]);await page.close();

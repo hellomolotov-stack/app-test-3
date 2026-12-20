@@ -58,7 +58,7 @@ const { chromium } = require('./_playwright.cjs');
                 for (const rect of [chip, box, swipe]) assert.ok(rect.x >= -1 && rect.x + rect.width <= width + 1);
                 assert.ok(['none', 'normal', '""'].includes(await page.locator('.floating-sheet-buttons').evaluate(el => getComputedStyle(el, '::before').content)), 'No common footer backdrop');
                 assert.equal(await page.locator('.box-plate').evaluate(el => el.scrollWidth > el.clientWidth), false);
-                await page.screenshot({ path: `/private/tmp/hike-footer-${width}-${booked ? 'booked' : 'guest'}.png` });
+                await page.screenshot({ path: require('./_screenshots.cjs')(`hike-footer-${width}-${booked ? 'booked' : 'guest'}.png`) });
             }
             for (const id of [7845375334, 163665735]) {
                 await page.evaluate(id => footerPreview.setUser(id), id);
