@@ -11,6 +11,10 @@ const BASE = process.env.PREVIEW_URL || 'http://localhost:4186/?screen=ticket';
         const errors = [], alerts = [];
         page.on('pageerror', error => errors.push(error.message));
         page.on('dialog', dialog => { alerts.push(dialog.message()); dialog.dismiss(); });
+        // Deliberately stale server response. A confirmed booking must override the cached list.
+        await page.route('**/api/going?*', route => route.fulfill({ json: {
+            going: { '2099-01-10': [{ userId: 456, name: 'Ксения', timestamp: 1 }] }
+        } }));
         await page.route('**/js/config.js', route => route.fulfill({ contentType: 'text/javascript', body:
             fs.readFileSync('js/config.js', 'utf8').replace("REGISTRATION_API_URL = ''", "REGISTRATION_API_URL = '/api/test-payment'") }));
         await page.route('**/api/test-payment', async route => {
@@ -58,25 +62,44 @@ const BASE = process.env.PREVIEW_URL || 'http://localhost:4186/?screen=ticket';
                 return Math.abs(parseFloat(thumb.style.left) - (el.clientWidth - thumb.offsetWidth - 8)) < 1;
             });
         }
+        async function calendarState(booked) {
+            await page.waitForFunction(active => {
+                const card = document.querySelector('.cf-card[data-date="2099-01-10"]');
+                const tag = card?.querySelector('.cf-tag');
+                return tag?.textContent === (active ? '✓ ты записан' : 'запись открыта')
+                    && tag.classList.contains('is-booked') === active;
+            }, booked);
+            const people = page.locator('.cf-card[data-date="2099-01-10"] .cf-going');
+            await page.waitForFunction(n => document.querySelectorAll('.cf-card[data-date="2099-01-10"] .cf-avs i').length === n, booked ? 2 : 1);
+            const names = await people.locator('span:last-child').textContent();
+            assert.ok(names.includes('Ксения'));
+            assert.equal(names.includes('Александр'), booked);
+        }
+        async function invoiceReady() {
+            await page.waitForFunction(() => document.querySelector('.swipe-track')?.dataset.paymentState === 'creating');
+            assert.equal(await page.locator('#choiceButBtn').count(), 0, 'Swipe starts invoice directly');
+            const until = Date.now() + 5000;
+            while (!releasePayment && Date.now() < until) await page.waitForTimeout(20);
+            assert.equal(typeof releasePayment, 'function', 'Local invoice must be requested');
+        }
+        function release() {
+            releasePayment();
+            releasePayment = null;
+        }
         await open();
         await page.evaluate(() => { window.previewTicket.haptics.length = 0; });
         await swipe(true);
         assert.equal(await page.evaluate(() => window.previewTicket.haptics.length), 1, 'One haptic during a right drag');
-        assert.equal(await page.locator('#choiceButBtn').count(), 0, 'Partial swipe does not book');
+        assert.equal(await page.locator('#choiceButBtn').count(), 0);
+        assert.equal(paymentCount, 0, 'Partial swipe does not start a payment');
+        assert.equal(await atRight(), false);
         await swipe();
-        await page.locator('#choiceButBtn').waitFor();
+        await invoiceReady();
         assert.equal(await page.evaluate(() => window.previewTicket.haptics.length), 2, 'One haptic per drag, not per move');
-        assert.equal(await atRight(), true);
-        await page.locator('.modal-overlay').tap({ position: { x: 4, y: 4 } });
-        assert.equal(await atRight(), false, 'Dismissing the choice restores an available slider');
-        await swipe();
-        await page.locator('#choiceButBtn').waitFor();
-        await page.locator('#choiceButBtn').click();
-        await page.waitForFunction(() => document.querySelector('.swipe-track')?.dataset.paymentState === 'creating');
         assert.equal(await atRight(), true, 'Creating invoice never resets the thumb');
         await page.waitForFunction(() => window.previewTicket.links.length === 0);
         await page.waitForTimeout(100);
-        releasePayment();
+        release();
         await page.waitForFunction(() => window.previewTicket.links.length === 1);
         assert.equal(await page.locator('.swipe-track').getAttribute('data-payment-state'), 'waiting');
         assert.equal(await atRight(), true);
@@ -84,7 +107,7 @@ const BASE = process.env.PREVIEW_URL || 'http://localhost:4186/?screen=ticket';
         assert.equal(await page.locator('.swipe-hint').textContent(), 'ожидаем оплату');
         assert.equal(await page.evaluate(() => window.previewTicket.writes.length), 0, 'No booking is written before payment');
         assert.equal(paymentCount, 1);
-        await page.screenshot({ path: '/tmp/ticket-pending-390.png' });
+        await page.screenshot({ path: require('./_screenshots.cjs')('ticket-pending-390.png') });
         for (const width of [320, 390]) {
             await page.setViewportSize({ width, height: 844 });
             await page.evaluate(() => window.previewTicket.showBottomSheet(0));
@@ -104,22 +127,24 @@ const BASE = process.env.PREVIEW_URL || 'http://localhost:4186/?screen=ticket';
         await page.locator('.reg-ticket-overlay').waitFor();
         assert.equal(await page.locator('.reg-ticket-overlay').count(), 1, 'Return and deep link do not duplicate success');
         assert.equal(await page.evaluate(() => window.previewTicket.state.hikeBookingStatus[0]), true);
-        await page.waitForFunction(() => document.querySelector('.ef-tk-cap')?.textContent === '2 из 10');
-        assert.equal(await page.locator('.ef-tk-bar i').evaluate(el => el.style.width), '20%');
-        assert.equal(await page.locator('.ef-tk-go.is-in').textContent(), 'ты записан ✓');
-        await page.evaluate(() => window.previewTicket.renderCalendar(document.getElementById('calendarContainer')));
-        await page.waitForFunction(() => document.querySelector('.ef-tk-cap')?.textContent === '2 из 10');
+        await calendarState(true);
+        await page.evaluate(() => {
+            const calendar = document.getElementById('calendarContainer');
+            calendar.replaceChildren();
+            window.previewTicket.renderCalendar(calendar);
+        });
+        await calendarState(true);
         assert.equal(await page.evaluate(() => localStorage.getItem('pending_reg_celebration')), null);
         assert.equal(await page.locator('.swipe-payment-dots').count(), 0);
         assert.equal(await page.evaluate(() => window.previewTicket.writes.length), 0, 'Only server payment callback may register');
-        await page.screenshot({ path: '/tmp/ticket-success-320.png' });
+        await page.screenshot({ path: require('./_screenshots.cjs')('ticket-success-320.png') });
         await page.evaluate(() => { localStorage.clear(); });
         failPayment = true;
         await open();
         await swipe();
-        await page.locator('#choiceButBtn').click();
+        await invoiceReady();
         await page.waitForTimeout(100);
-        releasePayment();
+        release();
         await page.waitForFunction(() => !document.querySelector('.swipe-track')?.dataset.paymentState);
         assert.equal(await atRight(), false, 'Invoice error restores an available slider');
         assert.ok(alerts.length);
@@ -130,9 +155,9 @@ const BASE = process.env.PREVIEW_URL || 'http://localhost:4186/?screen=ticket';
             Storage.prototype.setItem = () => { throw new DOMException('storage blocked', 'SecurityError'); };
         });
         await swipe();
-        await page.locator('#choiceButBtn').click();
+        await invoiceReady();
         await page.waitForTimeout(100);
-        releasePayment();
+        release();
         await page.waitForFunction(() => window.previewTicket.links.length === 1);
         await page.evaluate(() => window.previewTicket.showBottomSheet(0));
         await page.waitForTimeout(100);
@@ -150,10 +175,10 @@ const BASE = process.env.PREVIEW_URL || 'http://localhost:4186/?screen=ticket';
 
         await page.evaluate(() => { localStorage.clear(); });
         await open('&member');
-        await page.waitForFunction(() => document.querySelector('.ef-tk-cap')?.textContent === '1 из 10');
+        await calendarState(false);
         await swipe();
         await page.locator('.reg-ticket-overlay').waitFor();
-        await page.waitForFunction(() => document.querySelector('.ef-tk-cap')?.textContent === '2 из 10');
+        await calendarState(true);
         await page.locator('#rtDone').click();
         await page.waitForTimeout(300);
         await page.locator('.swipe-track').evaluate(el => {
@@ -167,10 +192,10 @@ const BASE = process.env.PREVIEW_URL || 'http://localhost:4186/?screen=ticket';
             send('touchmove', rect.left);
             send('touchend', rect.left);
         });
-        await page.waitForFunction(() => document.querySelector('.ef-tk-cap')?.textContent === '1 из 10');
-        assert.equal(await page.locator('.ef-tk-bar i').evaluate(el => el.style.width), '10%');
-        assert.equal(await page.locator('.ef-tk-go').textContent(), 'записаться');
+        await calendarState(false);
+        assert.deepEqual(await page.evaluate(() => window.previewTicket.serverCalls),
+            [['register','2099-01-10'],['unregister','2099-01-10']]);
         assert.deepEqual(errors, [], 'No browser exceptions');
-        console.log('Ticket/calendar browser tests passed: payment states, immediate seats/progress/booking label, ticket and member booking, cancellation, stale-cache redraw, 320/390px');
+        console.log('Ticket/calendar browser tests passed: payment states, participant list and booking label, ticket and member booking, cancellation, stale-cache redraw, 320/390px');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

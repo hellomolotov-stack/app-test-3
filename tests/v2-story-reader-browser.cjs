@@ -49,7 +49,7 @@ const people = [
     const browser = await chromium.launch({ channel: 'chrome', headless: true });
     const errors = [];
     async function pageFor(width = 390, height = 844) {
-        const page = await browser.newPage({ viewport: { width, height }, hasTouch: true });
+        const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
         page.on('pageerror', e => errors.push(e.message));
         await page.route('**/*', route => {
             const u = new URL(route.request().url());
@@ -159,6 +159,8 @@ const people = [
             await page.locator('.tg-leave-letter').waitFor();
             assert.equal(await page.locator('.csv-overlay').count(), 0);
             assert.equal(await page.evaluate(() => document.body.style.overflow), '');
+            // Simulate a separate tap after the swipe and modal transition, outside the double-tap window.
+            await page.waitForTimeout(350);
             await page.locator('.tg-leave-letter [data-act="go"]').tap();
             assert.equal(await page.evaluate(() => window.openedLetter), 'https://t.me/yaltahikingchat/6014');
             await page.close();
