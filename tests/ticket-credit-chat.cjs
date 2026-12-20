@@ -55,6 +55,16 @@ const css = fs.readFileSync('style.css', 'utf8');
             await page.addScriptTag({ content: script });
             await page.evaluate(() => openCardSheet());
             assert.match(await page.locator('#csSupport').textContent(), /зачтём его в стоимость карты/);
+            await page.waitForFunction(() => getComputedStyle(document.querySelector('.cs-sheet')).transform === 'none');
+            const visible = await page.evaluate(() => {
+                const scroller = document.querySelector('.cs-scroll');
+                scroller.scrollTop = scroller.scrollHeight;
+                const button = document.querySelector('#csSupport');
+                const b = button.getBoundingClientRect();
+                return b.bottom <= document.querySelector('.cs-bar').getBoundingClientRect().top
+                    && document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === button;
+            });
+            assert.ok(visible, `Ticket credit is fully reachable at ${width}px`);
             await page.locator('#csSupport').evaluate(button => { button.click(); button.click(); });
             await page.locator('.chat-bubble.user').getByText(message, { exact: true }).waitFor();
             await page.getByRole('button', { name: 'ещё вопрос', exact: true }).waitFor();

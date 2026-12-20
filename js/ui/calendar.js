@@ -996,7 +996,10 @@ export function fetchGoingFromServer(dates, fresh = false) {
         if (!fresh) need.forEach(d => { goingServerReq[d] = p.then(g => g?.[d] || null); });
         else return p;
     }
-    return Promise.all(dates.map(d => goingServerReq[d]));
+    // A cached HTTP promise can predate a confirmed registration or cancellation.
+    // Prefer the newer participant list, including an empty one, even if the request raced the change.
+    return Promise.all(dates.map(d => feedGoingFromFb[d] ? feedGoingList[d]
+        : goingServerReq[d].then(list => feedGoingFromFb[d] ? feedGoingList[d] : list)));
 }
 
 function feedLoadGoing(date) {

@@ -66,7 +66,7 @@ async function touch(session,type,points) {
             await touch(session,'touchEnd',[]);
             assert.equal(await page.locator('.bottom-sheet').evaluate(el=>el.style.transform),'');
             assert.equal(await page.locator('.bottom-sheet-overlay').count(),1,'Switching to two fingers must not close');
-            // Downward swipe from a partially scrolled map moves the whole sheet, not its content.
+            // PR #15: even on a map, a swipe from scrolled content cannot dismiss the sheet.
             await page.locator('.bottom-sheet-content-wrapper').evaluate(el=>{el.scrollTop=50;});
             box=await page.locator('#testMap').boundingBox();
             const startY=box.y+70;
@@ -74,7 +74,16 @@ async function touch(session,type,points) {
             for(let dy=20;dy<=180;dy+=20){
                 await touch(session,'touchMove',[{x,y:startY+dy}]);await page.waitForTimeout(20);
             }
-            assert.equal(await page.locator('.bottom-sheet-content-wrapper').evaluate(el=>el.scrollTop),50);
+            assert.equal(await page.locator('.bottom-sheet-content-wrapper').evaluate(el=>el.scrollTop),0,'First swipe returns content to the top');
+            assert.equal(await page.locator('.bottom-sheet.is-dragging').count(),0);
+            await touch(session,'touchEnd',[]);
+            assert.equal(await page.locator('.bottom-sheet-overlay').count(),1);
+            const topY=(await page.locator('#testMap').boundingBox()).y+70;
+            await touch(session,'touchStart',[{x,y:topY}]);
+            for(let dy=20;dy<=180;dy+=20){
+                await touch(session,'touchMove',[{x,y:topY+dy}]);await page.waitForTimeout(20);
+            }
+            assert.equal(await page.locator('.bottom-sheet-content-wrapper').evaluate(el=>el.scrollTop),0);
             assert.equal(await page.locator('.bottom-sheet.is-dragging').count(),1);
             await page.screenshot({path:require('./_screenshots.cjs')(`map-sheet-swipe-${width}.png`)});
             await touch(session,'touchEnd',[]);
