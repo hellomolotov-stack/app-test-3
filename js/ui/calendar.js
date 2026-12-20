@@ -62,7 +62,11 @@ function startSpinner(btn) {
 export function renderCalendar(container) {
     // классика v2 (пока только @maxmolotov) – календарь «полоса дней» (day-strip.js)
     // витрина с перспективой (вариант Б, 06.11) – пока только @maxmolotov; остальным v2 – «события» (day-strip.js)
-    if (container && isV2()) { import('./cal-flow.js').then(m => m.renderCalFlow(container)).catch(e => console.error(e)); return; }
+    if (container && isV2()) {
+        scheduleHikeClock();
+        import('./cal-flow.js').then(m => m.renderCalFlow(container)).catch(e => console.error(e));
+        return;
+    }
     if (container && isV2()) { import('./day-strip.js').then(m => m.renderDayStrip(container)).catch(e => console.error(e)); return; }
     if (isEventsFeedUser()) return renderEventsFeed(container);
     const year = currentCalendarYear,
@@ -358,8 +362,10 @@ function feedNearest(events) {
 function scheduleHikeClock() {
     clearTimeout(hikeClockTimer);
     const now = Date.now();
-    const midnight = Date.parse(`${feedTodayStr()}T00:00:00+03:00`) + 86400000;
-    const boundaries = feedEvents().flatMap(h => {
+    const today = feedTodayStr();
+    const midnight = Date.parse(`${today}T00:00:00+03:00`) + 86400000;
+    // В полночь пересчитаем таймер. Для карусели достаточно границ сегодняшнего дня.
+    const boundaries = (state.hikesList?.length ? state.hikesList : feedEvents()).filter(h => h?.date === today).flatMap(h => {
         const timing = hikeTiming(h);
         return [timing.closeAt, timing.completedAt];
     }).filter(at => at > now);
@@ -368,7 +374,7 @@ function scheduleHikeClock() {
         if (feedClockContainer?.isConnected) renderEventsFeed(feedClockContainer);
         refreshBottomSheetIfOpen();
         window.dispatchEvent(new Event('club:hike-clock'));
-        if (feedClockContainer?.isConnected || document.getElementById('hikeBottomSheet')) scheduleHikeClock();
+        if (feedClockContainer?.isConnected || document.querySelector('#calendarContainer .cf-track, #hikeBottomSheet')) scheduleHikeClock();
     }, Math.min(2147483647, Math.max(50, next - now + 20)));
     if (!hikeClockListening) {
         hikeClockListening = true;
