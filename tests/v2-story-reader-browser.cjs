@@ -71,7 +71,13 @@ const people = [
         const client = await page.context().newCDPSession(page);
         const x = page.viewportSize().width / 2;
         await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: 480 }] });
-        for (const y of [450, 410, 360, 300]) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+        // A zero-duration synthetic fling suppresses the next tap in Chromium.
+        // Move at touch cadence and let the finger settle before release.
+        for (const y of [450, 410, 360, 320, 305, 300]) {
+            await page.waitForTimeout(30);
+            await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+        }
+        await page.waitForTimeout(120);
         await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await client.detach();
     }
@@ -159,9 +165,8 @@ const people = [
             await page.locator('.tg-leave-letter').waitFor();
             assert.equal(await page.locator('.csv-overlay').count(), 0);
             assert.equal(await page.evaluate(() => document.body.style.overflow), '');
-            // Simulate a separate tap after the swipe and modal transition, outside the double-tap window.
-            await page.waitForTimeout(350);
             await page.locator('.tg-leave-letter [data-act="go"]').tap();
+            await page.locator('.tg-leave-letter').waitFor({state:'detached',timeout:2000});
             assert.equal(await page.evaluate(() => window.openedLetter), 'https://t.me/yaltahikingchat/6014');
             await page.close();
         }
