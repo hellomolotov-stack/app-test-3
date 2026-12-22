@@ -13,8 +13,8 @@ const hikes = {
 (async () => {
     const browser = await chromium.launch({ channel: 'chrome', headless: true });
     try {
-        for (const member of [false, true]) {
-            const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+        for (const width of [320, 390, 430]) for (const member of [false, true]) {
+            const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
             const errors = [], writes = [];
             page.on('pageerror', e => errors.push(e.message));
             await page.addInitScript(({ hikes }) => {
@@ -33,6 +33,7 @@ const hikes = {
             }, { hikes });
             await page.route('**/*', async route => {
                 const req = route.request(), u = new URL(req.url());
+                if (req.postData()?.includes('hikeWaitlist')) writes.push(req.postData());
                 if (u.origin === 'https://app-startup.local') {
                     if (u.pathname === '/api/hikes') return route.fulfill({ json: hikes });
                     if (u.pathname === '/api/me') return route.fulfill({ json: { uid: '123', card: { status: member ? 'active' : 'inactive', hikes: 0, cardUrl: '' }, regs: {}, notes: [], stories: [], collections: {}, people: [], links: [], stats: {} } });
@@ -40,7 +41,6 @@ const hikes = {
                     const file = path.join(root, u.pathname === '/' ? 'index.html' : u.pathname);
                     if (fs.existsSync(file) && fs.statSync(file).isFile()) return route.fulfill({ path: file, ...(file.endsWith('.js') ? { contentType: 'application/javascript' } : {}) });
                 }
-                if (req.postData()?.includes('hikeWaitlist')) writes.push(req.postData());
                 if (req.resourceType() === 'script') return route.fulfill({ contentType: 'application/javascript', body: '' });
                 return route.fulfill({ json: { status: 'ok' } });
             });
@@ -48,9 +48,12 @@ const hikes = {
             await page.goto('https://app-startup.local/?startapp=next_hike');
             const card = page.locator('.cf-card[data-date="2026-11-15"]');
             await page.locator('.cf-card[data-date="2026-11-15"].calendar-link-flash').waitFor({ timeout: 20000 });
-            const position = await card.evaluate(el => ({ top: document.getElementById('calendarContainer').getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom }));
-            assert.ok(Math.abs(position.top - 60) < 2, `Actual startup scroll top: ${position.top}`);
-            assert.ok(position.bottom < 800);
+            const position = await card.evaluate(el => {
+                const cal = document.getElementById('calendarContainer').getBoundingClientRect();
+                return { top: cal.top, height: cal.height, bottom: el.getBoundingClientRect().bottom };
+            });
+            assert.ok(Math.abs(position.top - Math.max(60, (page.viewportSize().height - position.height) / 2)) < 2, `Actual startup scroll top: ${position.top}`);
+            assert.ok(position.bottom < page.viewportSize().height - 44);
             const frames = await page.evaluate(() => window.scrollFrames);
             const end = frames[frames.length - 1];
             assert.ok(frames.filter(y => y > 30 && y < end - 30).length >= 12, 'Startup shows intermediate animation frames');
@@ -60,7 +63,7 @@ const hikes = {
             assert.deepEqual(errors, [], 'Actual startup has no uncaught errors');
             if (process.env.CALENDAR_SCREENSHOTS) {
                 await page.waitForTimeout(650);
-                await page.screenshot({ path: path.join(process.env.CALENDAR_SCREENSHOTS, `startup-${member ? 'member' : 'guest'}.png`) });
+                await page.screenshot({ path: path.join(process.env.CALENDAR_SCREENSHOTS, `startup-${width}-${member ? 'member' : 'guest'}.png`) });
             }
             await page.close();
         }

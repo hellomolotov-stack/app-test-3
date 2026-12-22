@@ -3,54 +3,68 @@ const fs = require('node:fs');
 const { chromium } = require('./_playwright.cjs');
 
 const message = 'Привет, хочу учесть стоимость билета при оформлении карты';
-const moduleSource = path => fs.readFileSync(path, 'utf8')
-    .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
-    .replace(/export /g, '');
-const chatSource = moduleSource('js/ui/onboarding-chat.js');
-const cardSource = moduleSource('js/ui/card-sheet.js')
-    .replace("await import('./onboarding-chat.js')", 'window.__chatModule');
-const firebaseSource = fs.readFileSync('js/firebase.js', 'utf8');
-const sendSource = firebaseSource.slice(firebaseSource.indexOf('export async function sendSupportMessage'), firebaseSource.indexOf('export function subscribeToAdminReplies')).replace('export ', '');
+const bundle = require('./_app-bundle.cjs');
 const css = fs.readFileSync('style.css', 'utf8');
-const fixture = `
-    window.fixture = { writes: [], links: [], historyReads: 0, participantReads: 0, fail: false, pending: false, replies: null };
-    const state = { user: { id: 123, first_name: 'Тест', username: 'test' }, userCard: { status: 'inactive' }, popupConfig: {}, profiles: {}, metrics: {}, hikesWithTitle: [], _userRegs: {} };
-    const tg = null;
-    const haptic = () => {};
-    const log = () => {};
-    const openLink = url => window.fixture.links.push(url);
-    const isAdmissionPilot = () => false;
-    const requireAdmission = async () => true;
-    const getCardOffer = async () => null;
-    const authReady = async () => {};
-    const database = { ref: path => ({ set: async value => {
-        if (window.fixture.pending) await new Promise(resolve => window.fixture.release = resolve);
-        if (window.fixture.fail) throw new Error('test: offline');
-        window.fixture.writes.push({path, value});
-    } }) };
-    const subscribeToAdminReplies = (id, ts, callback) => { window.fixture.replies = callback; return () => { window.fixture.replies = null; }; };
-    const markSupportMessageRead = () => {};
-    const loadSupportMessages = async () => { window.fixture.historyReads++; return [{from:'admin',text:'старый ответ',read_by_user:false}]; };
-    const loadAllParticipants = async () => { window.fixture.participantReads++; return []; };
-    const isPersonalMapPilotUser = () => false;
-    const formatDateForDisplay = date => date;
-    const scrollToElement = () => {};
-    const renderHome = () => {};
-    const showBottomSheet = () => {};
-    const showGuestBookingPopup = () => {};
-`;
 
 (async () => {
+    const script = await bundle(`
+        import { state } from './js/state.js';
+        import { openCardSheet } from './js/ui/card-sheet.js';
+        import { openOnboardingChat } from './js/ui/onboarding-chat.js';
+        import { initFirebase } from './js/firebase.js';
+        Object.assign(state, {
+            user: { id: 123, first_name: 'Тест', username: 'test' }, userCard: { status: 'inactive' },
+            popupConfig: {}, profiles: {}, metrics: {}, hikesWithTitle: [], _userRegs: {}
+        });
+        Object.assign(window, { openCardSheet, openOnboardingChat });
+        const f = window.fixture = { writes: [], links: [], historyReads: 0, participantReads: 0 };
+        window.firebase = { initializeApp() {}, database: () => ({ ref: path => ({
+            async set(value) {
+                if (path.endsWith('/read_by_user')) return;
+                if (f.pending) await new Promise(resolve => f.release = resolve);
+                if (f.fail) throw new Error('test: offline');
+                f.writes.push({ path, value });
+            },
+            orderByChild() { return this; },
+            startAt() { return this; },
+            on(event, handler) {
+                f.replies = (msg, key) => handler({ key, val: () => ({ ...msg, from: 'admin' }) });
+            },
+            off() { f.replies = null; },
+            async once() {
+                if (path.startsWith('hikeParticipants/')) { f.participantReads++; return { val: () => ({}) }; }
+                f.historyReads++;
+                return { val: () => ({ reply: { from: 'admin', text: 'старый ответ', read_by_user: false } }) };
+            }
+        }) }) };
+        initFirebase();
+    `, {
+        'js/api.js': 'getCardOffer = async () => null;',
+        'js/utils.js': 'openLink = url => window.fixture.links.push(url);',
+    });
     const browser = await chromium.launch({ channel: 'chrome', headless: true });
     try {
         for (const width of [320, 390, 900]) {
             const page = await browser.newPage({ viewport: { width, height: 844 } });
             const errors = [];
             page.on('pageerror', error => errors.push(error.message));
+            await page.route('**/*', route => route.request().url() === 'https://chat.local/'
+                ? route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }) : route.abort());
+            await page.goto('https://chat.local/');
             await page.setContent(`<style>${css}</style><main>тест окна покупки карты</main>`);
-            await page.addScriptTag({ content: fixture + sendSource + chatSource + cardSource + ';window.__chatModule = { openOnboardingChat };' });
+            await page.addScriptTag({ content: script });
             await page.evaluate(() => openCardSheet());
             assert.match(await page.locator('#csSupport').textContent(), /зачтём его в стоимость карты/);
+            await page.waitForFunction(() => getComputedStyle(document.querySelector('.cs-sheet')).transform === 'none');
+            const visible = await page.evaluate(() => {
+                const scroller = document.querySelector('.cs-scroll');
+                scroller.scrollTop = scroller.scrollHeight;
+                const button = document.querySelector('#csSupport');
+                const b = button.getBoundingClientRect();
+                return b.bottom <= document.querySelector('.cs-bar').getBoundingClientRect().top
+                    && document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === button;
+            });
+            assert.ok(visible, `Ticket credit is fully reachable at ${width}px`);
             await page.locator('#csSupport').evaluate(button => { button.click(); button.click(); });
             await page.locator('.chat-bubble.user').getByText(message, { exact: true }).waitFor();
             await page.getByRole('button', { name: 'ещё вопрос', exact: true }).waitFor();
@@ -75,7 +89,7 @@ const fixture = `
             assert.equal(result.overflow, false);
             await page.evaluate(() => window.fixture.replies({ text: 'Пришли чек билета' }, 'reply'));
             await page.getByText('Пришли чек билета', { exact: true }).waitFor();
-            await page.screenshot({ path: `/private/tmp/ticket-credit-chat-${width}.png` });
+            await page.screenshot({ path: require('./_screenshots.cjs')(`ticket-credit-chat-${width}.png`) });
             await page.locator('.bot-chat-close').click();
             await page.waitForFunction(() => !document.querySelector('.bot-chat-overlay'));
             assert.equal(await page.locator('.cs-overlay.is-on').count(), 1, 'Purchase remains open after closing chat');

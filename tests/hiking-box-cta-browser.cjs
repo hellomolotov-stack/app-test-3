@@ -77,7 +77,7 @@ const { chromium } = require('./_playwright.cjs');
                     assert.equal(url.searchParams.get('hike'), '2099-01-10');
                     assert.equal(url.searchParams.get('card'), member ? '1' : null);
                 }
-                await page.screenshot({ path: `/private/tmp/hiking-box-single-cta-${width}-${member ? 'member' : 'guest'}.png` });
+                await page.screenshot({ path: require('./_screenshots.cjs')(`hiking-box-single-cta-${width}-${member ? 'member' : 'guest'}.png`) });
                 assert.deepEqual(errors, []);
                 await page.close();
             }

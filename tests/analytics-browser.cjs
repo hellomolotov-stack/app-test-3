@@ -33,7 +33,7 @@ const { chromium } = require('./_playwright.cjs');
             assert.equal((await page.evaluate(() => lastCall)).params.period, '7d');
             await page.getByRole('combobox').selectOption('2026-11-01');
             assert.equal((await page.evaluate(() => lastCall)).params.date, '2026-11-01');
-            await page.screenshot({ path: `/private/tmp/club-analytics-${width}.png`, fullPage: true });
+            await page.screenshot({ path: require('./_screenshots.cjs')(`club-analytics-${width}.png`), fullPage: true });
             await page.evaluate(() => renderTest('error'));
             await page.getByText('Источник оплат недоступен').waitFor();
             assert.equal(await page.locator('.analytics-totals').count(), 0);

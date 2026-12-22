@@ -55,7 +55,7 @@ const hikes = [
         assert.equal(await postponed.locator('.cf-q').textContent(), '→');
         assert.equal(await postponed.locator('.cf-tlab').textContent(), 'хайк перенесён');
         assert.equal(await postponed.locator('.cf-going, .cf-sw').count(), 0);
-        for (const width of [320, 390, 600]) {
+        for (const width of [320, 390, 430, 600]) {
             await page.setViewportSize({ width, height: 650 });
             for (let i = 0; i < hikes.length - 1; i++) {
                 const card = page.locator('.cf-card').nth(i);
@@ -71,7 +71,7 @@ const hikes = [
                     return Math.abs(day.left + day.width / 2 - lens.left - lens.width / 2);
                 });
                 assert.ok(alignment < 0.75, `${width}px: selected date is off by ${alignment}px`);
-                if (i < 3) assert.equal(await card.locator('.cf-tag').textContent(), i === 2 ? 'событие завершено' : 'хайк завершён');
+                if (i < 3) assert.equal(await card.locator('.cf-tag').textContent(), i === 2 ? 'завершено' : 'хайк завершён');
                 if (process.env.CALENDAR_SCREENSHOTS && i < 2) await page.screenshot({ path: path.join(process.env.CALENDAR_SCREENSHOTS, `title-${width}-${i}.png`) });
             }
             const layout = await page.locator('.app').evaluate(el => ({ width: el.clientWidth, scroll: el.scrollWidth }));
@@ -90,6 +90,6 @@ const hikes = [
             assert.ok(afterDrag < 0.75, `${width}px: date did not snap after wheel drag (${afterDrag}px)`);
         }
         assert.deepEqual(errors, []);
-        console.log('Calendar titles and completed labels: PASS (320/390/600px)');
+        console.log('Calendar titles and completed labels: PASS (320/390/430/600px)');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

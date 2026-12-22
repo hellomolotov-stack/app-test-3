@@ -21,7 +21,7 @@ const server = http.createServer((req, res) => {
     }
     const file = path.resolve(root, '.' + (url.pathname === '/' ? '/index.html' : url.pathname));
     if (!file.startsWith(root + path.sep)) { res.writeHead(404); res.end(); return; }
-    try { res.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(fs.readFileSync(file)); }
+    try { const data = fs.readFileSync(file); res.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(data); }
     catch { res.writeHead(404); res.end(); }
 });
 
@@ -52,25 +52,30 @@ const server = http.createServer((req, res) => {
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.goto(base, { waitUntil: 'domcontentloaded' });
-        await page.locator('.ef-tk-title').filter({ hasText: 'Тестовый маршрут' }).waitFor();
+        await page.locator(`.cf-card[data-date="${date}"] .cf-title`).filter({ hasText: 'Тестовый маршрут' }).waitFor();
         await page.waitForFunction(() => document.documentElement.classList.contains('app-ready'));
         await page.locator('#initial-loader').waitFor({ state: 'hidden' });
-        await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-        await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+        await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, {timeout: 9000});
+
         const keys = await page.evaluate(async () => {
             const cache = await caches.open((await caches.keys()).find(name => name.startsWith('club-shell-')));
             return (await cache.keys()).map(request => request.url);
         });
         assert.ok(keys.some(key => /\/js\/b\/app-/.test(key)));
+        assert.ok(keys.some(key => /\/js\/b\/cal-flow-/.test(key)), 'The lazy calendar is part of the offline shell');
         assert.ok(keys.every(key => !key.includes('/api/') && !key.includes('tgWebAppData') && !key.includes('test-only')), 'No API or Telegram credentials in the shell cache');
         await ctx.setOffline(true);
         await page.goto(base + '/?startapp=calendar', { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => document.documentElement.classList.contains('app-ready'));
         await page.locator('#initial-loader').waitFor({ state: 'hidden' });
-        assert.equal(await page.locator('.ef-tk-title').textContent(), 'Тестовый маршрут', 'Repeat opening works with the network disconnected');
-        assert.equal(await page.locator('#connection-notice').isVisible(), true);
+        assert.equal(await page.locator(`.cf-card[data-date="${date}"] .cf-title`).textContent(), 'Тестовый маршрут', 'Repeat opening works with the network disconnected');
+        await page.locator('#connection-notice').waitFor({state:'visible', timeout:5000});
         assert.equal(await page.evaluate(() => fetch('/api/me', { method: 'POST', body: 'private' }).then(() => false, () => true)), true, 'Private API never falls back to cache');
-        await page.screenshot({ path: '/tmp/club-offline-startup-390.png' });
+        for (const width of [320, 390, 430]) {
+            await page.setViewportSize({width, height: 844});
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            await page.screenshot({ path: require('./_screenshots.cjs')(`club-offline-startup-${width}.png`) });
+        }
 
         const failContext = await context();
         await failContext.route('**/js/b/**', route => route.abort());
@@ -97,11 +102,13 @@ const server = http.createServer((req, res) => {
         await stalled.locator('#initial-loader').waitFor({ state: 'hidden' });
         assert.ok((await stalled.locator('#mainContent').textContent()).length > 100, 'Unresponsive data sources cannot hold the entire screen');
         assert.equal(await stalled.locator('#connection-notice').isVisible(), true);
-        await stalled.setViewportSize({ width: 320, height: 844 });
-        assert.equal(await stalled.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-        await stalled.screenshot({ path: '/tmp/club-stalled-startup-320.png' });
+        for (const width of [430, 390, 320]) {
+            await stalled.setViewportSize({width, height: 844});
+            assert.equal(await stalled.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        }
+        await stalled.screenshot({ path: require('./_screenshots.cjs')('club-stalled-startup-320.png') });
         assert.deepEqual(errors, [], 'No unhandled exceptions during online/offline startup');
-        console.log('Startup browser passed: offline repeat navigation, coherent public shell, no private API cache, bundle failure recovery, stalled backend fallback, 320/390px');
+        console.log('Startup browser passed: offline repeat navigation, coherent public shell, no private API cache, bundle failure recovery, stalled backend fallback, 320/390/430px');
     } finally {
         for (const ctx of contexts) await ctx.close();
         await browser.close();

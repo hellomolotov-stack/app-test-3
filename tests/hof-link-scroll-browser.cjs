@@ -35,7 +35,7 @@ const fs = require('node:fs');
             await setup();await page.evaluate(()=>{start();});await page.waitForFunction(()=>scrollY>150);
             await page.evaluate(()=>{document.getElementById('above').style.height='2300px';queueRender();queueRender();});
             await arrived();assert.equal(await page.evaluate(()=>renders),1,'Coalesce full home renders');
-            if(width===390)await page.screenshot({path:'/private/tmp/hof-smooth-arrival.png'});
+            if(width===390)await page.screenshot({path:require('./_screenshots.cjs')('hof-smooth-arrival.png')});
             await setup();await page.evaluate(()=>{start();});await page.waitForFunction(()=>scrollY>100);
             const cancelled=await page.evaluate(()=>{queueRender();dispatchEvent(new Event('touchstart'));return {n:writes.length,y:scrollY};});
             await page.waitForTimeout(400);assert.equal(await page.evaluate(()=>writes.length),cancelled.n,'No late scroll after touch');assert.equal(await page.evaluate(()=>result),false);assert.equal(await page.evaluate(()=>controls.hofLinkActive()),false);
