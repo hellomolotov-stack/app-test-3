@@ -110,6 +110,10 @@
   ],
   "crons": [
     {
+      "path": "/api/tg-auth?club=monitor",
+      "schedule": "0 7 * * *"
+    },
+    {
       "path": "/api/dc-loyalty",
       "schedule": "5 14 * * *"
     },

@@ -290,7 +290,7 @@ export function openStories(list, start = 0, onClose = null, { preview = false }
                 haptic();
                 const s = list[i];
                 const action = actionButton(s)?.action;
-                if (!preview) log('сторис: свайп вверх', state.userCard?.status !== 'active', state.user, { id: s.id, action });
+                if (!preview) log('сторис: свайп вверх' + (s.title ? ' · ' + String(s.title).slice(0, 70) : ''), state.userCard?.status !== 'active', state.user, { id: s.id, destination: action });
                 d.commit();
                 if (d.kind === 'mm') { setTimeout(() => close(true), 330); }
                 else { close(true); if (!preview) setTimeout(() => runAction(action, s.title), 60); }
@@ -316,7 +316,7 @@ export function openStories(list, start = 0, onClose = null, { preview = false }
             haptic();
             const s = list[i];
             const action = actionButton(s)?.action;
-            if (!preview) log('сторис: кнопка', state.userCard?.status !== 'active', state.user, { id: s.id, action });
+            if (!preview) log('сторис: кнопка' + (s.title ? ' · ' + String(s.title).slice(0, 70) : ''), state.userCard?.status !== 'active', state.user, { id: s.id, destination: action });
             close();
             if (!preview) setTimeout(() => runAction(action, s.title), 260);
         }

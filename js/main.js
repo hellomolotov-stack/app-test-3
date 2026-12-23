@@ -825,6 +825,30 @@ async function loadAppData() {
     try {
         loadCachedState();
         applyAdmissionVisitorMode();
+        // Do not wait for unrelated content. On an early close use only this account's cache.
+        const cachedCard = state.userCard;
+        let opened = false;
+        const openedOnce = card => {
+            if (opened) return;
+            opened = true;
+            clearTimeout(openTimer);
+            window.removeEventListener('pagehide', onExit);
+            document.removeEventListener('visibilitychange', onVisibility);
+            const isGuestNow = card?.status === 'inactive';
+            log('открыл приложение', isGuestNow, state.user);
+            // Лист guests хранит только текст действия, поэтому источник и медленную загрузку
+            // пишем отдельными событиями – они попадут в ежечасный отчёт.
+            const src = tg?.initDataUnsafe?.start_param || '';
+            if (/^pin/.test(src)) log(`📌 пришёл из закрепа${src.length > 3 ? ` (${src.slice(3).replace(/^_/, '')})` : ''}`, isGuestNow, state.user);
+            else if (src === 'post') log('📝 пришёл из поста', isGuestNow, state.user);
+            else if (src === 'story') log('📸 пришёл из сторис', isGuestNow, state.user);
+            else if (src) log(`пришёл по ссылке: ${src.replace(/^(hike|card|paid)_.*/, '$1_(дата)')}`, isGuestNow, state.user);
+        };
+        const onExit = () => openedOnce(cachedCard);
+        const onVisibility = () => { if (document.hidden) onExit(); };
+        const openTimer = setTimeout(onExit, 1200);
+        window.addEventListener('pagehide', onExit);
+        document.addEventListener('visibilitychange', onVisibility);
         const hadCache = state.hikesWithTitle.length > 0;
         // Отдельный мгновенный кэш safety — чтобы баннер ЧП рисовался на первом кадре
         try { const sc = localStorage.getItem('safetyCache'); if (sc) state.safety = JSON.parse(sc); } catch (e) {}
@@ -934,6 +958,7 @@ async function loadAppData() {
             state.userCard = userData;
             applyAdmissionVisitorMode();
             statusKnown = true;
+            openedOnce(from === 'cache' ? cachedCard : userData);
             setTimeout(() => ensureDeepLink(), 0);
             // _userRegs нужен всем — по нему понятно, ходил ли человек уже на хайк (билет – только на первый).
             // Серверный источник правды → админ может сбросить право, удалив userRegistrations.
@@ -1142,15 +1167,6 @@ async function loadAppData() {
         if (mastermindSummaries) state.mastermindSummaries = mastermindSummaries;
         if (testimonials) state.testimonials = testimonials;
 
-        const isGuestNow = state.userCard.status !== 'active';
-        log('открыл приложение', isGuestNow, state.user);
-        // Лист guests хранит только текст действия, поэтому источник и медленную загрузку
-        // пишем отдельными событиями – они попадут в ежечасный отчёт.
-        const src = tg?.initDataUnsafe?.start_param || '';
-        if (/^pin/.test(src)) log(`📌 пришёл из закрепа${src.length > 3 ? ` (${src.slice(3).replace(/^_/, '')})` : ''}`, isGuestNow, state.user);
-        else if (src === 'post') log('📝 пришёл из поста', isGuestNow, state.user);
-        else if (src === 'story') log('📸 пришёл из сторис', isGuestNow, state.user);
-        else if (src) log(`пришёл по ссылке: ${src.replace(/^(hike|card|paid)_.*/, '$1_(дата)')}`, isGuestNow, state.user);
         saveCachedState();
 
         if (tg) {

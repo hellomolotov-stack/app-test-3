@@ -384,18 +384,15 @@ export async function saveUserAvatar(userId, photoUrl) {
 }
 
 export async function sendSupportMessage(user, text) {
-    // Бросаем ошибку, а не тихо выходим: иначе чат пишет «передал», хотя сообщение никуда не ушло.
-    if (!database || !user?.id) throw new Error('support: база недоступна');
-    await authReady();
-    const key = Date.now().toString();
-    await database.ref(`support_messages/${user.id}/${key}`).set({
-        from: 'user',
-        text,
-        ts: Math.floor(Date.now() / 1000),
-        first_name: user.first_name || '',
-        username: user.username || '',
-        forwarded: false
+    const initData = window.Telegram?.WebApp?.initData;
+    if (!initData || !user?.id) throw new Error('support: no session');
+    const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+    const response = await fetch('/api/me', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        keepalive: true, signal: timeoutSignal(20000),
+        body: JSON.stringify({ action: 'support', initData, text, requestId })
     });
+    if (!response.ok || !(await response.json()).ok) throw new Error('support: delivery unconfirmed');
 }
 
 export function subscribeToAdminReplies(userId, afterTs, callback) {

@@ -49,6 +49,10 @@ function createCustomToken(serviceAccount, uid, claims) {
 
 module.exports = async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
+    if (req.query?.club) {
+        const { getAccessToken } = require('./club-content');
+        return require('../lib/club-bot').handle(req, res, process.env.TELEGRAM_BOT_TOKEN, getAccessToken, ADMIN_IDS[0]);
+    }
     if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
 
     const botToken = process.env.TELEGRAM_BOT_TOKEN;

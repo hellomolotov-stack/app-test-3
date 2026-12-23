@@ -149,6 +149,12 @@ module.exports = async (req, res) => {
     const user = verifyInitData(String((body && body.initData) || ''), botToken);
     if (!user || !user.id) return res.status(401).json({ error: 'bad initData' });
 
+    if (body.action === 'support') {
+        if (process.env.VERCEL_ENV !== 'production') return res.status(503).json({ ok: false });
+        const { services } = require('../lib/club-bot-store');
+        const { ADMIN_IDS } = require('./tg-auth');
+        return require('../lib/club-support').appSupport(services(botToken, getAccessToken, ADMIN_IDS[0]), user, body, res);
+    }
     if (['next_hike', 'next_hike_list', 'next_hike_open'].includes(body.action)) return require('../lib/next-hike').handle(user, body, res);
     if (body.action === 'hike_intent' || body.action === 'hike_intent_participants') return hikeIntent(user, body, res);
 
