@@ -169,6 +169,14 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
     const inset = (tgw?.safeAreaInset?.top || 0) + (tgw?.contentSafeAreaInset?.top || 0);
     overlay.querySelector('.cs-sheet').style.height = `calc(100% - ${inset ? inset + 24 : 50}px - env(safe-area-inset-bottom, 0px))`;
     document.body.appendChild(overlay);
+    // Floating purchase controls can grow with the number of offers and font size.
+    // Always allow scrolling the last support button fully above the bar.
+    const bar = overlay.querySelector('.cs-bar');
+    const scroll = overlay.querySelector('.cs-scroll');
+    const reserveSpace = () => { scroll.style.paddingBottom = (bar.offsetHeight + 12) + 'px'; };
+    reserveSpace();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(reserveSpace) : null;
+    observer?.observe(bar);
     document.body.style.overflow = 'hidden';
     requestAnimationFrame(() => overlay.classList.add('is-on'));
     wireTilt(overlay.querySelector('.cs-stage'), overlay.querySelector('.cs-card'));
@@ -181,6 +189,7 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
     let bought = false;
     act('card_sheet_open');
     const close = () => {
+        observer?.disconnect();
         clearInterval(offerTimer);
         act('card_sheet_close', { bought, ms: Date.now() - openedAt });
         overlay.classList.remove('is-on');
