@@ -403,11 +403,12 @@ function goToCalendar() {
 }
 
 // добавляет пузырь сообщения бота
-function addBotBubble(html) {
+function addBotBubble(html, plain = false) {
     const b = document.createElement('div');
     b.className = 'chat-bubble bot';
     b.style.whiteSpace = 'pre-line';
-    b.innerHTML = html;
+    if (plain) b.textContent = html;
+    else b.innerHTML = html;
     const card = b.querySelector('.chat-hike-card[data-book]');
     if (card) {
         b.classList.add('has-card');
@@ -613,7 +614,7 @@ async function showSupportHistory(history) {
     for (const msg of history) {
         if (msg.from === 'user') addUserBubble(msg.text);
         else if (msg.from === 'admin') {
-            addBotBubble(msg.text);
+            addBotBubble(msg.text, true);
             if (!msg.read_by_user) markSupportMessageRead(state.user?.id, msg.key);
         }
     }
@@ -636,7 +637,7 @@ async function onSupportSend(text) {
         if (overlay !== currentOverlay || currentOverlay?.dataset.closing) return;
         console.error(e);
         log('бот: сообщение в поддержку не ушло', state.userCard.status !== 'active', state.user);
-        await streamMessages(['не получилось отправить 😔\n\nнапиши нам напрямую – ответим в телеграме']);
+        await streamMessages(['не удалось подтвердить доставку 😔\n\nнапиши нам напрямую – ответим в телеграме']);
         if (overlay !== currentOverlay || currentOverlay?.dataset.closing) return;
         buildOptions({ options: [
             { label: 'написать @hellointelligent', href: SUPPORT, logName: 'поддержка после ошибки' },
@@ -724,7 +725,7 @@ export async function openOnboardingChat(autoNext = null, lumenContext = null, l
     if (state.user?.id) {
         unsubscribeReplies = subscribeToAdminReplies(state.user.id, subTs, (msg, key) => {
             markSupportMessageRead(state.user.id, key);
-            addBotBubble(msg.text);
+            addBotBubble(msg.text, true);
         });
     }
 

@@ -45,12 +45,12 @@ export function log(action, isGuest = false, user, meta = {}) {
     const finalAction = isGuest ? `${safeAction}_guest` : safeAction;
     try { queueEvent(action, isGuest); } catch (e) {}
     const params = new URLSearchParams({
+        ...meta,
         user_id: user.id,
         username: user.username || '',
         first_name: user.first_name || '',
         last_name: user.last_name || '',
-        action: finalAction,
-        ...meta
+        action: finalAction
     });
     const url = `${GUEST_API_URL}?${params}`;
     // keepalive: запрос уходит, даже если приложение тут же свернётся (переход в Telegram)
