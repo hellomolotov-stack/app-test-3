@@ -9,9 +9,19 @@ const root = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
 const filter = args.find(a => !a.startsWith('--')) || '';
 const TIMEOUT_MS = 180000;
+const resultsDir = path.resolve(root, process.env.TEST_RESULTS_DIR || 'test-results');
+
+// Keep stack frames and assertion details, but never dump credentials or inline images.
+function diagnostics(out) {
+    return out
+        .replace(/((?:authorization|bearer|initData|access_token|bot_token|api[_-]?key|password|cookie)["']?\s*[:= ]\s*["']?(?:Bearer )?)[^\s"'&,]+/gi, '$1[redacted]')
+        .replace(/\b\d{7,}:([\w-]{25,})/g, '[redacted]')
+        .replace(/data:image\/[^;,]+;base64,[\w+/=]+/g, '[image]')
+        .replace(/^[ \t]*::/gm, '  [test] ::');
+}
 
 if (!args.includes('--no-build')) {
-    const build = spawnSync('npm', ['run', 'build'], { cwd: root, stdio: 'ignore' });
+    const build = spawnSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit' });
     if (build.status !== 0) { console.error('сборка не прошла'); process.exit(1); }
 }
 
@@ -30,12 +40,16 @@ function runOne(file) {
         const started = Date.now();
         const child = spawn(process.execPath, [path.join(__dirname, file)], { cwd: root, env: process.env });
         let out = '';
+        child.stdout.setEncoding('utf8');
+        child.stderr.setEncoding('utf8');
+        child.on('error', error => { out += error.stack; });
         child.stdout.on('data', d => { out += d; });
         child.stderr.on('data', d => { out += d; });
         const timer = setTimeout(() => { child.kill('SIGKILL'); out += '\nпревышено время теста'; }, TIMEOUT_MS);
-        child.on('close', code => {
+        child.on('close', (code, signal) => {
             clearTimeout(timer);
-            resolve({ file, ok: code === 0, ms: Date.now() - started, out });
+            if (signal) out += '\nSignal: ' + signal;
+            resolve({ file, ok: code === 0, ms: Date.now() - started, out: code === 0 ? '' : diagnostics(out) });
         });
     });
 }
@@ -48,8 +62,9 @@ function runOne(file) {
         results.push(r);
         console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${file}  ${(r.ms / 1000).toFixed(1)} с`);
         if (!r.ok) {
-            const reason = r.out.split('\n').filter(l => l.trim() && !/^\s+at /.test(l)).slice(-4).join('\n      ');
-            console.log(`      ${reason}`);
+            console.log(r.out);
+            fs.mkdirSync(resultsDir, { recursive: true });
+            fs.writeFileSync(path.join(resultsDir, file + '.log'), r.out);
         }
     }
     stopPreviews();

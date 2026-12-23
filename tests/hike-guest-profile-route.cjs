@@ -1,10 +1,6 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+const bundle = require('./_app-bundle.cjs');
 const vm = require('node:vm');
-const src = fs.readFileSync('js/ui/calendar.js', 'utf8');
-const start = src.indexOf('let currentDropdownHikeDate = null;');
-const end = src.indexOf('let currentLeaderDropdown = null;', start);
-assert.ok(start > 0 && end > start);
 const items = [], navigations = [];
 function element() {
     return {
@@ -26,15 +22,27 @@ const profiles = {
 };
 const people = Object.keys(profiles).map(userId => ({ userId, name: profiles[userId].name }));
 const context = vm.createContext({
-    state: { user: { id: 999 }, userCard: { status: 'inactive' }, profiles, pendingProfileClick: null },
+    window: { addEventListener() {} }, navigations,
+    navigator: { userAgent: 'test' }, URL, URLSearchParams, AbortSignal,
+    fixture: { user: { id: 999 }, userCard: { status: 'inactive' }, profiles, pendingProfileClick: null },
     document: { body: container, querySelector: () => null, createElement: element, addEventListener() {}, removeEventListener() {} },
-    fetchGoingFromServer: async () => [people], loadAllParticipants: async () => people,
-    haptic() {}, log() {}, closeBottomSheet() {},
-    renderProfiles() { navigations.push(context.state.pendingProfileClick); },
+    fetch: async url => {
+        if (!url.startsWith('/api/going?')) throw new Error('Unexpected request');
+        return { ok: true, json: async () => ({ going: { '2099-01-01': people } }) };
+    },
     setTimeout() {}, console, Promise,
 });
-vm.runInContext(src.slice(start, end).replace(/export /g, ''), context);
 (async () => {
+    const script = await bundle(`
+        import { state } from './js/state.js';
+        import { toggleParticipantDropdown } from './js/ui/calendar.js';
+        Object.assign(state, globalThis.fixture);
+        Object.assign(globalThis, { state, toggleParticipantDropdown });
+    `, {
+        'js/ui/profiles.js': 'renderProfiles = () => globalThis.navigations.push(state.pendingProfileClick);',
+        'js/api.js': 'log = () => {};',
+    });
+    vm.runInContext(script, context);
     await context.toggleParticipantDropdown(counter, '2099-01-01');
     assert.equal(items.length, 3);
     const choose = id => {

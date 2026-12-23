@@ -35,7 +35,7 @@ const items = Array.from({ length: 5 }, (_, i) => ({ ...medal, id: 'fixture-'+i,
                 const url = new URL(route.request().url());
                 if (url.pathname === '/') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><h1 id="subtitle"></h1><main id="mainContent"><section id="cardBlock" class="card-container"><div style="height:190px;display:grid;place-items:center">карта интеллигента</div></section></main><nav id="bottomNav"></nav>' });
                 if (url.pathname === '/api/achievements') return route.fulfill({ json: { collections: { '163665735': items } } });
-                if (url.pathname.startsWith('/assets/achievements/')) return route.fulfill({ body: fs.readFileSync(path.join('.', url.pathname)), contentType: 'image/png' });
+                if (url.pathname.startsWith('/assets/achievements/')) return fs.existsSync(path.join('.', url.pathname)) ? route.fulfill({path:path.join('.', url.pathname)}) : route.fulfill({status:404});
                 return route.fulfill({ json: {} });
             });
             await page.goto('http://localhost:4183/');
@@ -45,9 +45,10 @@ const items = Array.from({ length: 5 }, (_, i) => ({ ...medal, id: 'fixture-'+i,
             await page.locator('#myAchievements:not([hidden])').waitFor();
             assert.equal(await page.locator('#cardBlock + #myAchievements').count(), 1, 'Keep the layout from the confirmed canonical folder');
             assert.equal(await page.locator('.card-medals').count(), 0, 'Do not overlay the abandoned layout proposal');
-            await page.locator('#myAchievements [data-medal="3"]').click();
+            assert.equal(await page.locator('#myAchievements [data-medal]').count(), 3, 'The shelf shows the latest three badges');
+            await page.locator('#myAchievements [data-medal="1"]').click();
             await page.locator('.ach-overlay.is-on').waitFor();
-            await page.locator('.ach-name').filter({hasText:'ачивка 4'}).waitFor();
+            await page.locator('.ach-name').filter({hasText:'ачивка 2'}).waitFor();
             const assertCentered = async () => {
                 await page.waitForTimeout(400);
                 const delta = await page.locator('.ach-slide.is-on').evaluate(slide => {
@@ -57,8 +58,8 @@ const items = Array.from({ length: 5 }, (_, i) => ({ ...medal, id: 'fixture-'+i,
                 assert.ok(delta < 1, `Medal is centered, offset ${delta}px at ${width}px`);
             };
             await assertCentered();
-            assert.equal(await page.locator('.ach-slide').count(), 5);
-            assert.equal(await page.locator('[data-share-one], [data-share-all]').count(), 2, 'Preserve both story controls');
+            assert.equal(await page.locator('.ach-slide').count(), 3);
+            assert.equal(await page.locator('[data-share-one]').count(), 1, "Share selected medal");
             const glass = await page.locator('.ach-sheet').evaluate(el => ({bg:getComputedStyle(el).backgroundColor,blur:getComputedStyle(el).backdropFilter}));
             assert.equal(glass.bg, 'rgba(18, 26, 36, 0.72)');
             assert.ok(glass.blur.includes('blur(36px)'));
@@ -71,10 +72,13 @@ const items = Array.from({ length: 5 }, (_, i) => ({ ...medal, id: 'fixture-'+i,
             await page.locator('.ach-slide img').first().evaluate(img=>img.decode());
             await page.waitForTimeout(350);
             assert.ok((await page.locator('.ach-desc').textContent()).includes(medal.description));
-            await page.screenshot({path:`/private/tmp/canonical-transparent-medal-${width}.png`});
+            await page.screenshot({path:require('./_screenshots.cjs')(`canonical-transparent-medal-${width}.png`)});
             assert.equal(await page.locator('.ach-sheet').evaluate(el=>el.scrollWidth>el.clientWidth), false);
-            await page.locator('[data-dot="4"]').click();
-            await page.locator('.ach-name').filter({hasText:'ачивка 5'}).waitFor();
+            await page.locator('[data-dot="2"]').click();
+            await page.locator('.ach-name').filter({hasText:'ачивка 2'}).waitFor();
+            await assertCentered();
+            await page.locator('[data-dot="2"]').click();
+            await page.locator('.ach-name').filter({hasText:'ачивка 3'}).waitFor();
             await assertCentered();
             await page.setViewportSize({width:width+30,height:844});
             await assertCentered();

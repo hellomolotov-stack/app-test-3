@@ -19,7 +19,9 @@ state.hikesWithTitle = [];
 window.firebase = {
     initializeApp() {},
     database: () => ({ ref: path => ({ once: async () => ({ val: () =>
-        path === 'userProfiles' ? profiles : path.startsWith('userProfiles/') && params.has('member') ? profiles['1'] : null,
+        path === 'userProfiles' ? profiles :
+        /^members\/[1-5]$/.test(path) ? {user_id: path.split('/')[1]} :
+        path.startsWith('userProfiles/') && params.has('member') && !params.has('noProfile') ? profiles['1'] : null,
     }) }) }),
 };
 initFirebase();
