@@ -68,13 +68,15 @@ function photo(h) {
 }
 function cardHtml(h, i) {
     const t = today(), past = !h.spring && h.date < t, teaser = isTeaser(h), d = dt(h.date);
-    const completed = past || (!h.nextMonth && !teaser && !isCity(h) && !isPostponed(h) && hikeTiming(h).isCompletedToday);
+    const timing = h.date === t && !h.nextMonth && !teaser && !isCity(h) && !isPostponed(h) ? hikeTiming(h) : null;
+    const completed = past || timing?.isCompletedToday;
     const wi = (state.hikesWithTitle || []).findIndex(x => x.date === h.date);
     const booked = !completed && !teaser && wi >= 0 && state.hikeBookingStatus?.[wi] === true;
     const when = `${WD[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}${past && d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ''}${h.time ? ` · ${esc(h.time)}` : ''}`;
     const tag = completed ? `<span class="cf-tag is-past">${isCity(h) ? 'завершено' : 'хайк завершён'}</span>`
         : teaser ? '<span data-app-copy="copy_2e3c54f9419b135864fe" class="cf-tag is-soon">готовим</span>'
         : booked ? '<span data-app-copy="copy_9b631d2cbe727405242a" class="cf-tag is-booked">✓ ты записан</span>'
+        : timing?.isUnderway ? '<span class="cf-tag">хайк идёт</span>'
         : isCity(h) ? '<span data-app-copy="copy_eab53e5231a45007606e" class="cf-tag is-city">в городе</span>' : '<span data-app-copy="copy_72d79e96e893be8b8aaf" class="cf-tag">запись открыта</span>';
     const on = teaser && isWaitlisted(h.date);
     const cls = `cf-card${completed ? ' is-past' : ''}${teaser ? ' is-teaser' : ''}${on ? ' is-on' : ''}`;
@@ -113,7 +115,7 @@ function cardHtml(h, i) {
             <span data-app-copy="copy_7be49ec0932ca83d94b1" class="cf-tag">анонс</span><span class="cf-in cf-in-t"><small>${when}</small><b class="cf-title" lang="ru">${esc(h.title)}</b></span>
             <span class="cf-tbar"><span class="cf-tlab">${on2 ? 'сообщим об открытии' : 'сообщить об открытии'}</span><i class="cf-sw"></i></span></button>`;
     }
-    const sub = completed ? (h.preApp ? (h.n ? `были ${h.n}` : 'до приложения') : 'смотреть отчёт') : booked ? 'детали' : 'детали и запись';
+    const sub = completed ? (h.preApp ? (h.n ? `были ${h.n}` : 'до приложения') : 'смотреть отчёт') : (booked || timing?.isUnderway) ? 'детали' : 'детали и запись';
     const title = esc(h.title)
         .replace(/(Массан)(дров)(ской)/gi, '$1&shy;$2&shy;$3')
         .replace(/(Черно)(реченск)/gi, '$1&shy;$2');
@@ -129,7 +131,24 @@ function wheelHtml(list) {
         <div class="cf-mon"><span data-mp></span><b data-mc></b><span data-mn></span></div>`;
 }
 
-export function renderCalFlow(container) {
+// Общий таймер календаря срабатывает на границах фаз и при возврате в приложение.
+// При обычном возврате не перестраиваем карусель и не сбрасываем выбранную дату.
+function clockPhase() {
+    const date = today();
+    const hike = state.hikesList?.find(h => h?.date === date && !isCity(h) && !isTeaser(h) && !isPostponed(h));
+    if (!hike) return date;
+    const timing = hikeTiming(hike);
+    return date + (timing.isCompletedToday ? ':done' : timing.isUnderway ? ':underway' : ':open');
+}
+window.addEventListener('club:hike-clock', () => {
+    const container = document.getElementById('calendarContainer');
+    if (!container?.querySelector('.cf-track') || container.dataset.clockPhase === clockPhase()) return;
+    const selected = container.querySelector('.cf-d.is-on')?.dataset.w;
+    renderCalFlow(container, container.querySelectorAll('.cf-card')[selected]?.dataset.date);
+});
+
+export function renderCalFlow(container, selectedDate) {
+    container.dataset.clockPhase = clockPhase();
     if (preApp === null) {
         preApp = [];
         fetch('assets/past-hikes.json').then(r => (r.ok ? r.json() : [])).then(j => {
@@ -164,7 +183,7 @@ export function renderCalFlow(container) {
         if (finished >= 0) start = finished;
     }
 
-    const linkedDate = nextHikeLinkDate();
+    const linkedDate = selectedDate || nextHikeLinkDate();
     const linked = list.findIndex(h => h.date === linkedDate);
     if (linked >= 0) start = linked;
     container.className = 'card-container cf-wrap';

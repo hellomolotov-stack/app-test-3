@@ -75,14 +75,14 @@ const hikes = [
         const geometry = await page.locator(`.cf-card[data-date="${date}"]`).evaluate(el => {
             const track = el.parentElement.getBoundingClientRect(), card = el.getBoundingClientRect();
             const cal = document.getElementById('calendarContainer').getBoundingClientRect();
-            return { alignment: Math.abs((card.left + card.right - track.left - track.right) / 2), top: cal.top, bottom: card.bottom };
+            return { alignment: Math.abs((card.left + card.right - track.left - track.right) / 2), top: cal.top, height: cal.height, bottom: card.bottom };
         });
         assert.ok(geometry.alignment < 1, `Horizontal centering: ${geometry.alignment}`);
-        assert.ok(Math.abs(geometry.top - 76) < 2, `Vertical scroll: ${geometry.top}`);
+        assert.ok(Math.abs(geometry.top - Math.max(76, (page.viewportSize().height - geometry.height) / 2)) < 2, `Vertical scroll: ${geometry.top}`);
         assert.ok(geometry.bottom < page.viewportSize().height - 20, 'Bell card is fully visible');
     }
     try {
-        for (const [width, member] of [[320, false], [390, true], [600, false]]) {
+        for (const [width, member] of [[320, false], [390, true], [430, false], [600, false]]) {
             const { page, mutations } = await pageFor(width);
             await page.evaluate(member => linkTest.start(member), member);
             assert.equal(await page.evaluate(() => linkTest.selected()), '2026-11-15');

@@ -186,9 +186,15 @@ async function bundleApp(localImages = {}) {
     html = html.replace(/style\.css\?v=[^"'\s>]+/g, `style.css?v=${cssVersion}`);
     fs.writeFileSync(htmlPath, html, 'utf8');
     const workerTemplate = fs.readFileSync('sw.js', 'utf8');
-    const version = crypto.createHash('sha256').update(html).update(css).update(workerTemplate).digest('hex').slice(0, 16);
     const cssUrl = html.match(/href="(style\.css[^" ]*)"/)?.[1] || 'style.css';
-    const shell = ['/index.html', `/${cssUrl}`, `/${rel(entry)}`, ...eager.map(file => `/${file}`), '/assets/card-front.jpg', '/assets/card-grey.png', '/assets/logo-hiking.png'];
+    // Календарь V2 загружается через import(). Кэшируем его и статические зависимости
+    // отдельно от modulepreload, чтобы повторный запуск без сети показывал сохранённые хайки.
+    const calendar = Object.keys(outputs).find(f => outputs[f].entryPoint === 'js/ui/cal-flow.js');
+    if (!calendar) throw new Error('нет модуля календаря');
+    eagerSet.add(calendar);
+    walk(calendar);
+    const shell = ['/index.html', `/${cssUrl}`, `/${rel(entry)}`, ...[...eagerSet].map(file => `/${rel(file)}`), '/assets/card-front.jpg', '/assets/card-grey.png', '/assets/logo-hiking.png'];
+    const version = crypto.createHash('sha256').update(html).update(css).update(workerTemplate).update(JSON.stringify(shell)).digest('hex').slice(0, 16);
     const worker = workerTemplate.replace("const CACHE_NAME = 'club-shell-dev';", `const CACHE_NAME = 'club-shell-${version}';`)
         .replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(shell)};`);
     fs.writeFileSync(path.join(outputDir, 'sw.js'), worker, 'utf8');
