@@ -118,6 +118,14 @@ function ago(ts) {
     return d === 1 ? 'вчера' : `${d} дн`;
 }
 
+function storyDetail(story, action) {
+    const title = String(story.title || story.type || 'без названия').slice(0, 70);
+    const destinations = new Map([['gift','подарок'], ['card','карта'], ['hike','хайк'], ['badges','значки'],
+        ['calendar','календарь'], ['mm','саммари'], ['letter','письмо'], ['url','ссылка'], ['circle','круг'], ['hof','зал славы']]);
+    const to = destinations.get(String(action || '').split(':')[0]);
+    return ' · ' + title + (to ? ' → ' + to : '');
+}
+
 async function runAction(action, title = '') {
     const a = String(action || '');
     if (a.startsWith('letter:https://t.me/')) return openLetterLink(a.slice(7), title, state.userCard?.status !== 'active');
@@ -205,7 +213,7 @@ export function openStories(list, start = 0, onClose = null, { preview = false }
         if (!preview) {
             markSeen(s.id);
             if (!s.seen) { s.seen = true; meCall('story_view', { id: s.id }).catch(() => {}); }
-            log('сторис: открыл', state.userCard?.status !== 'active', state.user, { id: s.id, type: s.type });
+            log('сторис: открыл' + storyDetail(s), state.userCard?.status !== 'active', state.user, { id: s.id, type: s.type });
         }
     };
     const close = (instant = false) => {
@@ -290,7 +298,7 @@ export function openStories(list, start = 0, onClose = null, { preview = false }
                 haptic();
                 const s = list[i];
                 const action = actionButton(s)?.action;
-                if (!preview) log('сторис: свайп вверх' + (s.title ? ' · ' + String(s.title).slice(0, 70) : ''), state.userCard?.status !== 'active', state.user, { id: s.id, destination: action });
+                if (!preview) log('сторис: свайп вверх' + storyDetail(s, action), state.userCard?.status !== 'active', state.user, { id: s.id });
                 d.commit();
                 if (d.kind === 'mm') { setTimeout(() => close(true), 330); }
                 else { close(true); if (!preview) setTimeout(() => runAction(action, s.title), 60); }
@@ -316,7 +324,7 @@ export function openStories(list, start = 0, onClose = null, { preview = false }
             haptic();
             const s = list[i];
             const action = actionButton(s)?.action;
-            if (!preview) log('сторис: кнопка' + (s.title ? ' · ' + String(s.title).slice(0, 70) : ''), state.userCard?.status !== 'active', state.user, { id: s.id, destination: action });
+            if (!preview) log('сторис: кнопка' + storyDetail(s, action), state.userCard?.status !== 'active', state.user, { id: s.id });
             close();
             if (!preview) setTimeout(() => runAction(action, s.title), 260);
         }

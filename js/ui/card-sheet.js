@@ -78,7 +78,7 @@ function wireTilt(stage, card) {
 export function openCardSheet({ source = 'главная', hikeDate = '', hikeTitle = '', gift = false, allowTicket = true, cityEvent = false } = {}) {
     let offerTimer = null;
     haptic();
-    log(gift ? 'подарок: открыл шторку' : 'карта: что внутри', !gift, state.user, { source });
+    log(gift ? 'подарок: открыл шторку' : 'карта: что внутри', !gift, state.user, { cardSource: source, hike_date: hikeDate });
     document.querySelector('.cs-overlay')?.remove();
 
     const season = gift ? 5500 : state.popupConfig?.seasonCardPrice || 5500;
@@ -232,7 +232,7 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
         haptic();
         const label = buyBtn_.innerHTML;
         setUiCopy(buyBtn_, ["copy_25d2b3d11d96bf71537e", 'открываем оплату…']);
-        log(gift ? 'подарок: клик оплатить' : (plan === 'permanent' ? 'клик бессрочная карта' : 'клик сезонная карта'), !gift, state.user, { source: 'шторка карты' });
+        log(gift ? 'подарок: клик оплатить' : (plan === 'permanent' ? 'клик бессрочная карта' : 'клик сезонная карта'), !gift, state.user, { cardSource: 'шторка карты', hike_date: hikeDate });
         try {
             const { url } = await initPayment({
                 userId: state.user?.id,
@@ -326,7 +326,7 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
         button.dataset.busy = '1';
         button.disabled = true;
         haptic();
-        log('карта: зачесть билет', true, state.user, { source: 'шторка карты' });
+        log('карта: зачесть билет', true, state.user, { cardSource: 'шторка карты', hike_date: hikeDate });
         try {
             const { openOnboardingChat } = await import('./onboarding-chat.js');
             await openOnboardingChat(null, null, false, {

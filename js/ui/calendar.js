@@ -2704,7 +2704,7 @@ export function showBottomSheet(index) {
 
     // свайп вниз – общий для всех шторок, см. sheet-drag.js
 
-    log('детали хайка', false, state.user);
+    log('детали хайка', state.userCard?.status !== 'active', state.user, { hike_date: selectedHike.date });
 }
 
 // Записи догрузились, а шторка уже открыта (например, из ссылки на хайк): обновляем только кнопки
@@ -2998,7 +2998,7 @@ function renderSwipeControl({ isBooked, isGuest, hike, accentColor }) {
             placeHint(maxLeft);
 
             bookWithoutPayment(hike);
-            log('записаться', false, state.user);
+            log('начал запись', false, state.user, { hike_date: hike.date });
         }
     };
 
@@ -3123,6 +3123,7 @@ function cancelWithoutPayment(hike, isGuest) {
         .then(() => {
             setBookingFlag(hikeDate, false, isGuest);
             updateRegistrationInSheet(hikeDate, hikeTitle, 'cancelled', '', state.user, !isGuest);
+            log('запись отменена', isGuest, state.user, { hike_date: hikeDate });
             refreshFeedRegistration(hikeDate, false);
             refreshAfterBooking();
         })
@@ -3527,7 +3528,7 @@ function updateFloatingSheetButtons() {
         cancelBtn.addEventListener('click', e => {
             e.preventDefault();
             cancelWithoutPayment(hike, isGuest);
-            log('отменить запись', false, state.user);
+            log('начал отмену записи', isGuest, state.user, { hike_date: hike.date });
         });
         row.appendChild(cancelBtn);
 
@@ -3604,7 +3605,7 @@ function updateFloatingSheetButtons() {
         }
         trackFunnel('booking_intent', hike.date);
         bookWithoutPayment(hike);
-        log('записаться', false, state.user);
+        log('начал запись', false, state.user, { hike_date: hike.date });
     });
     row.appendChild(goBtn);
     container.appendChild(row);
@@ -4187,7 +4188,7 @@ export async function toggleParticipantDropdown(counterElement, hikeDate) {
         }
     };
     setTimeout(() => document.addEventListener('click', closeHandler), 0);
-    log('участники', state.userCard.status !== 'active', state.user);
+    log('участники', state.userCard.status !== 'active', state.user, { hike_date: hikeDate });
 }
 
 let currentLeaderDropdown = null;
@@ -4297,6 +4298,7 @@ function showCityRegistrationSuccess(h) {
 
 // ==================== ЭКРАН ПОСЛЕ РЕГИСТРАЦИИ ====================
 export function showRegistrationSuccess(hikeDate, hikeTitle) {
+    log('запись подтверждена', state.userCard?.status !== 'active', state.user, { hike_date: hikeDate });
     trackFunnel('booking_success', hikeDate);
     refreshFeedRegistration(hikeDate, true);
     if (sheetActHike) sheetActHike.registered = true;
@@ -4642,7 +4644,8 @@ async function startTicketPurchase(hikeDate, hikeTitle, logLabel) {
     updateTicketPaymentControls(hikeDate, 'waiting');
     watchTicketReturn(hikeDate);
     try {
-        openLink(payUrl, 'купить билет на хайк', true);
+        log('билет · переход к оплате', true, state.user, { hike_date: hikeDate });
+        openLink(payUrl, '', true);
     } catch (error) {
         ticketWatch?.stop();
         clearPendingTicket(hikeDate);

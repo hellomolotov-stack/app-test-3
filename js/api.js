@@ -27,6 +27,7 @@ function flushEvents() {
 function queueEvent(a, g) {
     if (evBuf.length > 300) return;
     evBuf.push({ t: Date.now(), a: String(a).slice(0, 160), g: g ? 1 : 0 });
+    if (document.hidden) return flushEvents();
     if (!evTimer) evTimer = setTimeout(flushEvents, 4000);
 }
 try {
@@ -37,10 +38,25 @@ try {
 export function log(action, isGuest = false, user, meta = {}) {
     if (!user?.id) return;
     logSeq++;
+    // Only the action column is displayed in Telegram. Keep both journals aligned.
+    const date = String(meta.hike_date || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        const hike = state.hikesWithTitle?.find(h => h?.date === date) || state.hikesData?.[date];
+        const title = String(hike?.title || '').replace(/\s+/g, ' ').trim().slice(0, 64);
+        action += ' · ' + date.split('-').reverse().join('.') + (title ? ' · ' + title : '');
+    }
+    if (meta.cardSource) action += ' · откуда: ' + String(meta.cardSource).replace(/\s+/g, ' ').slice(0, 40);
+    if (meta.screen) action += ' · ' + meta.screen;
+    if (typeof state !== 'undefined' && String(state.user?.id) === String(user.id)) {
+        const status = state._admissionRealCard?.status || state.userCard?.status;
+        if (status === 'active' || status === 'inactive') isGuest = status === 'inactive';
+        else { isGuest = false; action += ' · карта не определена'; }
+    }
     // Google Таблица считает текст с «+ = - @» в начале формулой и пишет #ERROR!
     // («+1: взял ссылку»). Апостроф в начале – признак текста, в ячейке его не видно.
     // отчёты в бота уходят как HTML: «<» и «&» в тексте ломают всё сообщение (Telegram его отклоняет) – заменяем
     action = String(action ?? '').replace(/</g, '‹').replace(/>/g, '›').replace(/&/g, '+');
+    action = Array.from(action.replace(/\s+/g, ' ').trim()).slice(0, 155).join('');
     const safeAction = /^[=+\-@]/.test(action) ? `'${action}` : action;
     const finalAction = isGuest ? `${safeAction}_guest` : safeAction;
     try { queueEvent(action, isGuest); } catch (e) {}

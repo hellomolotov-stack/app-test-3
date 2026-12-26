@@ -839,10 +839,18 @@ async function loadAppData() {
             // Лист guests хранит только текст действия, поэтому источник и медленную загрузку
             // пишем отдельными событиями – они попадут в ежечасный отчёт.
             const src = tg?.initDataUnsafe?.start_param || '';
-            if (/^pin/.test(src)) log(`📌 пришёл из закрепа${src.length > 3 ? ` (${src.slice(3).replace(/^_/, '')})` : ''}`, isGuestNow, state.user);
+            if (/^pin/.test(src)) log('📌 пришёл из закрепа', isGuestNow, state.user);
             else if (src === 'post') log('📝 пришёл из поста', isGuestNow, state.user);
             else if (src === 'story') log('📸 пришёл из сторис', isGuestNow, state.user);
-            else if (src) log(`пришёл по ссылке: ${src.replace(/^(hike|card|paid)_.*/, '$1_(дата)')}`, isGuestNow, state.user);
+            else if (src) {
+                // Never report invitation codes, passes or payment references.
+                const key = src === 'next_hike' ? src : src.split('_')[0];
+                const names = new Map([['next_hike','ближайший хайк'], ['calendar','календарь'], ['bookings','мои записи'],
+                    ['hike','хайк'], ['card','карта'], ['gift','подарок'], ['inv','приглашение'], ['pass','пропуск'],
+                    ['paid','возврат из оплаты'], ['giftpaid','оплата подарка'], ['survey','опрос'], ['nudge','напоминание']]);
+                const date = src.match(/^(?:hike|card|paid)_(\d{4}-\d{2}-\d{2})/);
+                log('пришёл по ссылке · ' + (names.get(key) || 'другой раздел'), isGuestNow, state.user, { hike_date: date?.[1] });
+            }
         };
         const onExit = () => openedOnce(cachedCard);
         const onVisibility = () => { if (document.hidden) onExit(); };
