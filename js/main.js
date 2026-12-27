@@ -637,7 +637,7 @@ function handleDeepLink(startParam) {
             }
             break;
         case 'calendar':
-            scrollToWhenReady(() => document.getElementById('calendarContainer'));
+            scrollToWhenReady(() => document.querySelector('#calendarContainer .cf-track')?.parentElement, { center: true });
             break;
         case 'next_hike':
             // Ссылка для поста: https://t.me/yaltahiking_bot?startapp=next_hike
@@ -893,7 +893,7 @@ async function loadAppData() {
         const linkStartedAt = Date.now();
         const ensureDeepLink = () => {
             if (deepLinkHandled || !startParam || !firstRenderDone) return;
-            const early = startParam === 'next_hike' || startParam === 'survey' || (EARLY_LINK.test(startParam) && (statusKnown || Date.now() - linkStartedAt > 4000));
+            const early = startParam === 'calendar' || startParam === 'next_hike' || startParam === 'survey' || (EARLY_LINK.test(startParam) && (statusKnown || Date.now() - linkStartedAt > 4000));
             if (!firebaseReady && !early) return;
             deepLinkHandled = true;
             handleDeepLink(startParam);
