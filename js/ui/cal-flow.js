@@ -5,6 +5,7 @@
 // Прошедшие события – чёрно-белые, будущие без маршрута – размытая картинка и «?».
 import { state } from '../state.js';
 import { haptic } from '../utils.js';
+import { researchCard, researchDay, bindResearch } from './research-2026.js';
 import { log } from '../api.js';
 import { showBottomSheet, isPostponed, isWaitlisted, toggleTeaserNotify, fetchGoingFromServer } from './calendar.js';
 import { heroPhotoFor } from './rd-home.js';
@@ -67,6 +68,7 @@ function photo(h) {
     return `assets/teaser/${heroPhotoFor(isTeaser(h) ? `?${h.date}` : h.title)}.webp`;
 }
 function cardHtml(h, i) {
+    if (h.research) return researchCard(i);
     const t = today(), past = !h.spring && h.date < t, teaser = isTeaser(h), d = dt(h.date);
     const timing = h.date === t && !h.nextMonth && !teaser && !isCity(h) && !isPostponed(h) ? hikeTiming(h) : null;
     const completed = past || timing?.isCompletedToday;
@@ -124,7 +126,9 @@ function cardHtml(h, i) {
 }
 function wheelHtml(list) {
     const t = today();
-    return `<div class="cf-wheel" aria-hidden="true"><span class="cf-lens"></span><div class="cf-wl">${list.map((h, i) => { const d = dt(h.date);
+    return `<div class="cf-wheel" aria-hidden="true"><span class="cf-lens"></span><div class="cf-wl">${list.map((h, i) => {
+        if (h.research) return researchDay(i);
+        const d = dt(h.date);
         if (h.spring) return `<span class="cf-d is-next" data-w="${i}"><small>весна</small><b>🌸</b></span>`;
         if (h.nextMonth) return `<span class="cf-d is-next" data-w="${i}"><small>${MON3[d.getMonth()]}</small><b data-app-copy="copy_750ed7638b575446dd33">❄</b></span>`;
         return `<span class="cf-d${h.date < t ? ' is-past' : ''}${isCity(h) ? ' is-city' : ''}" data-w="${i}"><small>${WD[d.getDay()]}</small><b>${d.getDate()}</b></span>`; }).join('')}</div></div>
@@ -157,8 +161,14 @@ export function renderCalFlow(container, selectedDate) {
         }).catch(() => {});
     }
     const list = events();
-    if (!list.length) { container.innerHTML = ''; return; }
     const t = today();
+    // Отпечаток между прошедшими и будущими событиями. У исследования нет даты хайка.
+    const featured = t >= '2026-12-27';
+    if (featured) {
+        const next = list.findIndex(h => h.date >= t && (h.date !== t || !hikeTiming(h).isCompletedToday));
+        list.splice(next < 0 ? list.length : next, 0, { research: true });
+    }
+    if (!list.length) { container.innerHTML = ''; return; }
     // в центр – событие ПОСЛЕ того, что уже стоит наверху главной (ближайший хайк или плашка «готовим»)
     const topDate = ((state.hikesList || []).filter(h => h && h.date >= t && !yes(h.cancelled) && !yes(h.book_club) && !(yes(h.city) && !isTeaser(h)) && !isPostponed(h))
         .sort((a, b) => a.date.localeCompare(b.date))[0] || {}).date || '';
@@ -183,8 +193,9 @@ export function renderCalFlow(container, selectedDate) {
         if (finished >= 0) start = finished;
     }
 
+    if (featured) start = list.findIndex(h => h.research);
     const linkedDate = selectedDate || nextHikeLinkDate();
-    const linked = list.findIndex(h => h.date === linkedDate);
+    const linked = linkedDate ? list.findIndex(h => h.date === linkedDate) : -1;
     if (linked >= 0) start = linked;
     container.className = 'card-container cf-wrap';
     container.innerHTML = `
@@ -197,6 +208,7 @@ export function renderCalFlow(container, selectedDate) {
     container.addEventListener('pointerdown', markInteracted, { once: true, passive: true });
     container.addEventListener('wheel', markInteracted, { once: true, passive: true });
     const cards = [...track.children];
+    const toggleResearch = featured && bindResearch(container.querySelector('.cf-research'));
     const backgrounds = cards.map(card => card.querySelector('.cf-bg'));
     const wl = container.querySelector('.cf-wl');
     const days = [...wl.children];
@@ -220,14 +232,14 @@ export function renderCalFlow(container, selectedDate) {
             // Загружаем обложки рядом с выбранной датой, не всю историю за один раз.
             for (let i = Math.max(0, best - 2); i <= Math.min(list.length - 1, best + 2); i++) {
                 const background = backgrounds[i];
-                if (background.style.backgroundImage) continue;
+                if (list[i].research || background.style.backgroundImage) continue;
                 const url = list[i].spring ? 'assets/teaser/krestovaya-1.webp'
                     : list[i].nextMonth ? 'assets/teaser/demerdzhi-3.webp' : photo(list[i]);
                 background.style.backgroundImage = `url(${JSON.stringify(url)})`;
             }
             days.forEach((d, i) => d.classList.toggle('is-on', i === best));
             if (!list[best]) return;
-            const m = dt(list[best].date), mi = m.getMonth();
+            const m = dt(list[best].research ? t : list[best].date), mi = m.getMonth();
             mP.textContent = MON3[(mi + 11) % 12]; mC.textContent = MONN[mi]; mN.textContent = MON3[(mi + 1) % 12];
         }
     };
@@ -237,7 +249,7 @@ export function renderCalFlow(container, selectedDate) {
     requestAnimationFrame(() => {
         center(start, false); update();
         let hinted = false; try { hinted = localStorage.getItem('cfHinted2') === '1'; } catch (e) {}
-        if (!hinted && passIndex < 0) setTimeout(() => {
+        if (!featured && !hinted && passIndex < 0) setTimeout(() => {
             if (interacted || !container.isConnected || nextHikeLinkActive()) return;
             try { localStorage.setItem('cfHinted2', '1'); } catch (e) {}
             track.scrollBy({ left: 80, behavior: 'smooth' });
@@ -272,6 +284,7 @@ export function renderCalFlow(container, selectedDate) {
         if (i !== cur) { haptic(); center(i, true); return; }
         const h = list[i];
         haptic();
+        if (h.research) return toggleResearch();
         log('календарь-витрина: карточка', state.userCard?.status !== 'active', state.user, { date: h.date });
         if (isTeaser(h) || c.classList.contains('is-announce')) {
             c.disabled = true;

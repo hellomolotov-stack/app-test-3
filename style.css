@@ -9105,3 +9105,21 @@ button.rd-pass-meeting { cursor: pointer; }
 .adm #admNotice { border-color:rgba(217,253,25,.45); scroll-margin-top:65px; }
 .adm #admNotice > summary { color:var(--yellow); }
 .adm #admNotice [data-send] { margin-top:10px; width:100%; }
+
+/* Человеческий опыт 2026 */
+.cf-card.cf-research { background:#52a6cf; }
+.cf-research .cf-bg { background-image:url('/assets/human-experience-2026.webp'); background-position:center top; background-size:100% auto; top:-26px; }
+.cf-card.cf-research:after { background:linear-gradient(transparent 77%,#4390bd 81%,#347daa); }
+.cf-research .cf-tag { background:rgba(249,253,255,.94); color:#113a56; font-weight:700; letter-spacing:.01em; padding:4px 10px; line-height:16px; }
+.cf-research .cf-tbar { background:#0b263be8; gap:7px; padding:0 9px; border:1px solid #ffffff26; }
+.cf-research .cf-tlab { font-size:12px; font-weight:600; }
+.cf-research .cf-sw { width:36px; height:22px; background-color:#ffffff47; }
+.cf-research .cf-sw:after { top:3px; width:16px; height:16px; }
+.cf-research.is-on .cf-sw:after { transform:translateX(14px); }
+.cf-research-bell { flex:none; width:17px; height:18px; }
+.cf-research.is-on .cf-research-bell { color:var(--yellow); }
+.cf-research.is-on .cf-research-bell path:first-child { fill:currentColor; }
+.cf-card.cf-research.is-on:before { box-shadow:inset 0 0 0 2px var(--yellow); }
+.cf-d.cf-print { color:#9da1ac; }
+.cf-d.cf-print.is-on { color:#141800; }
+.cf-d.cf-print svg { width:24px; height:26px; }

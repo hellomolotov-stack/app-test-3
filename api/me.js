@@ -149,6 +149,28 @@ module.exports = async (req, res) => {
     const user = verifyInitData(String((body && body.initData) || ''), botToken);
     if (!user || !user.id) return res.status(401).json({ error: 'bad initData' });
 
+    // Отдельная подписка на выпуск. Ни дата хайка, ни переданный клиентом id здесь не используются.
+    if (body.action === 'research_2026') {
+        if (body.on !== undefined && typeof body.on !== 'boolean') return res.status(400).json({ error: 'bad state' });
+        const path = `research_waitlist/human_experience_2026/${user.id}`;
+        try {
+            const token = await getAccessToken();
+            if (body.on === undefined) {
+                const entry = await read(path, token);
+                return res.status(200).json({ on: !!entry });
+            }
+            const result = await fetch(`${DB}/${path}.json`, {
+                method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify(body.on ? { subscribedAt: { '.sv': 'timestamp' } } : null),
+                signal: AbortSignal.timeout(6000),
+            });
+            if (!result.ok) throw new Error('subscription write failed');
+            return res.status(200).json({ on: body.on });
+        } catch {
+            return res.status(502).json({ error: 'db unavailable' });
+        }
+    }
+
     if (body.action === 'support') {
         if (process.env.VERCEL_ENV !== 'production') return res.status(503).json({ ok: false });
         const { services } = require('../lib/club-bot-store');
