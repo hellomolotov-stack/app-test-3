@@ -352,7 +352,7 @@ function researchBannerHtml() {
     return `
         <section class="research-release" aria-label="исследование «Человеческий опыт 2026»">
             <div class="research-sky">
-                <div class="research-heading">до выхода исследования<time datetime="2026-12-31T12:00:00+03:00" aria-label="31 декабря в 12:00 по Москве">31 декабря</time></div>
+                <div class="research-heading">человеческий опыт<time datetime="2026-12-31T12:00:00+03:00" aria-label="31 декабря в 12:00 по Москве">31 декабря</time></div>
                 <div class="research-clock" role="timer" aria-live="off">
                     ${researchUnits.map(() => '<span><b></b><small></small></span>').join('')}
                 </div>
