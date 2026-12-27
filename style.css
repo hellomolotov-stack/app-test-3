@@ -9108,7 +9108,7 @@ button.rd-pass-meeting { cursor: pointer; }
 
 /* Человеческий опыт 2026 */
 .cf-card.cf-research { background:#52a6cf; }
-.cf-research .cf-bg { background-image:url('/assets/human-experience-2026.webp'); background-position:center top; background-size:100% auto; top:-26px; }
+.cf-research .cf-bg { background-image:url('/assets/human-experience-2026.webp'); background-position:center top; background-size:100% auto; }
 .cf-card.cf-research:after { background:linear-gradient(transparent 77%,#4390bd 81%,#347daa); }
 .cf-research .cf-tag { background:rgba(249,253,255,.94); color:#113a56; font-weight:700; letter-spacing:.01em; padding:4px 10px; line-height:16px; }
 .cf-research .cf-tbar { background:#0b263be8; gap:7px; padding:0 9px; border:1px solid #ffffff26; }
