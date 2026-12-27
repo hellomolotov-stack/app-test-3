@@ -60,6 +60,7 @@ const fixtures = {
             const card = page.locator('.cf-research');
             const centered = async (active) => {
                 await page.locator('.cf-print.is-on').waitFor();
+                assert.equal(await page.locator('.cf-print.is-on').textContent(), '🔎');
                 await page.locator(`.cf-research[aria-pressed="${active}"]:enabled`).waitFor();
                 await page.waitForFunction(() => {
                     const r = document.querySelector('.cf-research')?.getBoundingClientRect();
