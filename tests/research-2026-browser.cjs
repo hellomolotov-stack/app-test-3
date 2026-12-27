@@ -4,7 +4,7 @@ const path = require('node:path');
 const { chromium } = require('./_playwright.cjs');
 
 const root = path.resolve(__dirname, '..');
-const hikes = {
+const fixtures = {
     '2026-12-20': { title: 'хайк на Аю-Даг', start_time: '11:00' },
     '2027-01-03': { title: 'хайк на Демерджи', start_time: '11:00' },
     '2027-01-10': { title: '', emoji: '⛰️' },
@@ -13,14 +13,16 @@ const hikes = {
 (async () => {
     const browser = await chromium.launch({ channel: 'chrome', headless: true });
     try {
-        for (const [width, member] of [[320, false], [390, true], [430, false]]) {
+        for (const [width, member, ticket] of [[320, false, false], [390, true, true], [390, false, false], [430, true, false]]) {
+            const hikes = { ...fixtures };
+            if (!ticket) delete hikes['2027-01-03'];
             const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
             const errors = [], writes = [];
             let on = false, fail = false;
             page.setDefaultTimeout(16000);
             page.on('pageerror', e => errors.push(e.message));
-            await page.addInitScript(({ hikes, member }) => {
-                const values = { hikes, 'members/123': member ? { user_id: 123, card_image_url: '/assets/card-front.jpg' } : null, 'userRegistrations/123': member ? { '2027-01-03': true } : {} };
+            await page.addInitScript(({ hikes, member, ticket }) => {
+                const values = { hikes, 'members/123': member ? { user_id: 123, card_image_url: '/assets/card-front.jpg' } : null, 'userRegistrations/123': ticket ? { '2027-01-03': true } : {} };
                 const user = { id: 123, first_name: 'Аня', allows_write_to_pm: true };
                 window.Telegram = { WebApp: { initData: 'test-only', initDataUnsafe: { user, start_param: 'calendar' }, platform: 'tdesktop',
                     expand() {}, onEvent() {}, offEvent() {}, disableVerticalSwipes() {},
@@ -30,7 +32,7 @@ const hikes = {
                     once: async () => ({ val: () => values[p] || null }),
                     on: (e, cb) => setTimeout(() => cb({ val: () => values[p] || null }), 2200), off() {},
                 }) }), auth: () => ({ currentUser: { uid: '123' }, onAuthStateChanged(cb) { queueMicrotask(cb); return () => {}; } }) };
-            }, { hikes, member });
+            }, { hikes, member, ticket });
             await page.route('**/*', async route => {
                 const req = route.request(), u = new URL(req.url());
                 if (req.postData()?.includes('hikeWaitlist')) writes.push(req.postData());
@@ -45,7 +47,7 @@ const hikes = {
                         }
                         return route.fulfill({ json: { on } });
                     }
-                    if (u.pathname === '/api/me') return route.fulfill({ json: { uid: '123', card: { status: member ? 'active' : 'inactive', hikes: 0, cardUrl: member ? '/assets/card-front.jpg' : '' }, regs: member ? { '2027-01-03': true } : {}, notes: [], stories: [], collections: {}, people: [], links: [], stats: {} } });
+                    if (u.pathname === '/api/me') return route.fulfill({ json: { uid: '123', card: { status: member ? 'active' : 'inactive', hikes: 0, cardUrl: member ? '/assets/card-front.jpg' : '' }, regs: ticket ? { '2027-01-03': true } : {}, notes: [], stories: [], collections: {}, people: [], links: [], stats: {} } });
                     if (u.pathname.startsWith('/api/')) return route.fulfill({ json: { metrics: { hikes: 34, kilometers: 420, locations: 20, meetings: 120 }, going: {}, collections: {}, created: 0 } });
                     const file = path.join(root, u.pathname === '/' ? 'index.html' : u.pathname);
                     if (fs.existsSync(file) && fs.statSync(file).isFile()) return route.fulfill({ path: file, ...(file.endsWith('.js') ? { contentType: 'application/javascript' } : {}) });
@@ -74,7 +76,20 @@ const hikes = {
                 const r = document.getElementById('calendarContainer')?.getBoundingClientRect();
                 return r && !!window._keepTarget && Math.abs(r.top + r.height / 2 - innerHeight / 2) < 3;
             });
-            if (member) await page.locator('.rd-pass-open[data-ticket="2027-01-03"]').waitFor();
+            const banner = page.locator('.research-release');
+            if (ticket) {
+                await page.locator('.rd-pass-open[data-ticket="2027-01-03"]').waitFor();
+                assert.equal(await banner.count(), 0);
+            } else {
+                await banner.waitFor();
+                assert.equal(await page.locator('#v2TeaserBtn').count(), 0);
+                assert.deepEqual((await banner.locator('b').allTextContents()).slice(0, 2), ['03', '12']);
+                assert.equal(await banner.locator('button b').textContent(), 'с картой интеллигента');
+                assert.ok(await banner.locator('button span').evaluate(el => el.offsetHeight < 45));
+                if (process.env.CALENDAR_SCREENSHOTS) {
+                    await banner.screenshot({ path: path.join(process.env.CALENDAR_SCREENSHOTS, 'banner-' + width + '.png') });
+                }
+            }
             assert.deepEqual(writes, []);
             if (process.env.CALENDAR_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.CALENDAR_SCREENSHOTS, 'research-' + width + '.png') });
             await card.tap();
@@ -90,6 +105,17 @@ const hikes = {
             await card.tap();
             await centered(false);
             assert.deepEqual(writes, [true, false, false]);
+            if (width === 320) {
+                await page.clock.setFixedTime(new Date('2026-12-31T08:59:59.500Z'));
+                await page.waitForFunction(() => document.querySelector('.research-clock span:last-child small')?.textContent === 'секунда');
+                assert.deepEqual(await banner.locator('.research-clock b').allTextContents(), ['00', '00', '00', '01']);
+                await page.clock.setFixedTime(new Date('2026-12-31T09:00:00Z'));
+                await banner.waitFor({ state: 'detached' });
+                await centered(false);
+            } else if (!ticket) {
+                await banner.locator('button').tap();
+                await page.locator(member ? '.pv-wallet' : '.cs-sheet').waitFor();
+            }
             assert.deepEqual(errors, []);
             await page.close();
         }
