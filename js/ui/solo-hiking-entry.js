@@ -2,6 +2,8 @@ import { state } from '../state.js';
 import { haptic } from '../utils.js';
 import { setUserInteracted } from './common.js';
 
+const SHOW_SOLO_HIKING_ENTRY = false;
+
 function canOpenSoloHiking() {
     return state.userCard?.status === 'active'
         && Boolean(state.user?.id)
@@ -9,7 +11,7 @@ function canOpenSoloHiking() {
 }
 
 export function soloHikingEntryHtml() {
-    if (!canOpenSoloHiking()) return '';
+    if (!SHOW_SOLO_HIKING_ENTRY || !canOpenSoloHiking()) return '';
     return `<button type="button" class="solo-entry" id="soloHikingEntry">
         <svg class="solo-entry-track" viewBox="0 0 128 84" aria-hidden="true">
             <path d="M21 56 L35 51 42 58 55 45 60 32 68 34 75 27 80 39 91 36 102 27"
