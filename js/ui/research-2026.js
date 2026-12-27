@@ -3,10 +3,9 @@ import { timeoutSignal } from '../net.js';
 import { ensureCanMessage } from './notify-optin.js';
 
 const bell = '<svg class="cf-research-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.2 10a6.8 6.8 0 0 1 13.6 0c0 4.2 2.2 5.3 2.2 6.6 0 .7-.6 1.2-1.4 1.2H4.4c-.8 0-1.4-.5-1.4-1.2C3 15.3 5.2 14.2 5.2 10Z"/><path d="M9.7 20.5a3.1 3.1 0 0 0 4.6 0M12 3V1.8"/></svg>';
-const fingerprint = '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" aria-hidden="true"><path d="M5.5 6.3C10 1.2 18.2 1 22.7 6.5M2.5 14C3 3 22 0 25 13c.3 1.8 0 4.2.7 5.8M3.4 20C6 16 4 12.8 8.4 10c4.5-3.4 11-1.9 12.8 3.4.8 2.8.5 5 2.2 8.3M6 22c2.5-3.8 1.8-6.5 3.9-8.9 2.4-2.7 7.3-2.3 8.2 1.8.4 2.7-.6 6 2.7 9.3M9 24.5c2.3-3.2 2.8-7 3-8.6.2-2.3 3.1-2.2 3.1.1-.1 4.7 1 7.2 2.2 9.4M12.2 25.7l1-3"/></svg>';
 
 export function researchDay(i) {
-    return `<span class="cf-d cf-print" data-w="${i}">${fingerprint}</span>`;
+    return `<span class="cf-d cf-print" data-w="${i}"><span role="img" aria-label="исследование">🔎</span></span>`;
 }
 
 export function researchCard(i) {

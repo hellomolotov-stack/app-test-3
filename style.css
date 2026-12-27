@@ -9153,6 +9153,4 @@ button.rd-pass-meeting { cursor: pointer; }
 .cf-research.is-on .cf-research-bell { color:var(--yellow); }
 .cf-research.is-on .cf-research-bell path:first-child { fill:currentColor; }
 .cf-card.cf-research.is-on:before { box-shadow:inset 0 0 0 2px var(--yellow); }
-.cf-d.cf-print { color:#9da1ac; }
-.cf-d.cf-print.is-on { color:#141800; }
-.cf-d.cf-print svg { width:24px; height:26px; }
+.cf-d.cf-print { font-size: 20px; }
