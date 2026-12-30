@@ -90,6 +90,40 @@ export async function openGiftPaidScreen(inv) {
     });
 }
 
+// Only the visuals are shared with real gifts. No invoice, code, gift API or claim handler.
+export function openGiftPreview(design) {
+    if (design !== 'letter' && design !== 'ribbon') return;
+    const display = () => {
+        const { overlay, sheet, close } = openSheet();
+        overlay.dataset.giftDemo = '';
+        sheet.classList.add('gw-receive');
+        sheet.innerHTML = '<div class="inv-grab cs-grab"></div><div class="gw-demo-label">предпросмотр · тестовый подарок</div><div class="gw-view"></div>';
+        const fields = {
+            design, newYear: 2027,
+            name: Array.from((state.user?.first_name || '').trim()).slice(0, 22).join(''),
+            note: 'Давай в этом году чаще встречать рассветы в горах. Первый чай с меня!'
+        };
+        showWrapping(sheet.querySelector('.gw-view'), fields, 'Саша', 'season', {
+            onOpen(actions) {
+                actions.innerHTML = '<button type="button" class="btn btn-yellow inv-wide gw-main" data-demo-accept>принять подарок</button>';
+                actions.querySelector('[data-demo-accept]').onclick = () => {
+                    haptic();
+                    actions.innerHTML = '<div class="inv-msg" role="status" data-demo-done>это пример. карта не выпущена, деньги не списаны</div><button type="button" class="btn btn-outline inv-wide" data-close>закрыть</button>';
+                    actions.querySelector('[data-close]').onclick = close;
+                };
+            }
+        });
+    };
+    const root = document.documentElement;
+    if (!document.getElementById('initial-loader') || root.classList.contains('app-ready')) return display();
+    const observer = new MutationObserver(() => {
+        if (!root.classList.contains('app-ready')) return;
+        observer.disconnect();
+        display();
+    });
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+}
+
 // ==================== ПОЛУЧАТЕЛЬ ====================
 export async function openGiftReceiveScreen(code) {
     log('подарок: открыл подарок', state.userCard?.status !== 'active', state.user);

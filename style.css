@@ -9190,6 +9190,9 @@ button.rd-pass-meeting { cursor: pointer; }
 }
 .gw-composer .cs-sheet.gw-preview { height:auto!important; }
 .gw-preview .cs-scroll, .gw-preview .cs-bar { display:none; }
+.inv-overlay[data-gift-demo] { z-index:3100; }
+.gw-demo-label { text-align:center; color:#d3d8e4; font-size:12px; line-height:18px; }
+.gw-action [data-demo-done] { margin-top:16px; }
 .gw-editor { text-align:center; }
 .gw-sample, .gw-object, .gw-link, .gw-designs button { font:inherit; color:#fff; border:0; padding:0; background:transparent; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 .gw-sample { display:block; width:min(80%,28vh,276px); margin:-6px auto 6px; }

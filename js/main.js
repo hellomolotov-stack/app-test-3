@@ -509,8 +509,20 @@ export function scrollToSurveyBanner() {
     });
 }
 
+// These are fixed examples, never codes from a real gift or a paid invoice.
+function giftPreviewDesign(param) {
+    if (param === 'giftpreview_letter') return 'letter';
+    if (param === 'giftpreview_ribbon') return 'ribbon';
+    return null;
+}
+
 function handleDeepLink(startParam) {
     if (!startParam) return;
+    const preview = giftPreviewDesign(startParam);
+    if (preview) {
+        import('./ui/gift.js').then(m => m.openGiftPreview(preview));
+        return;
+    }
     if (startParam === 'admission' && isAdmissionPilot()) {
         openAdmission();
         return;
@@ -893,7 +905,7 @@ async function loadAppData() {
         const linkStartedAt = Date.now();
         const ensureDeepLink = () => {
             if (deepLinkHandled || !startParam || !firstRenderDone) return;
-            const early = startParam === 'calendar' || startParam === 'next_hike' || startParam === 'survey' || (EARLY_LINK.test(startParam) && (statusKnown || Date.now() - linkStartedAt > 4000));
+            const early = !!giftPreviewDesign(startParam) || startParam === 'calendar' || startParam === 'next_hike' || startParam === 'survey' || (EARLY_LINK.test(startParam) && (statusKnown || Date.now() - linkStartedAt > 4000));
             if (!firebaseReady && !early) return;
             deepLinkHandled = true;
             handleDeepLink(startParam);
