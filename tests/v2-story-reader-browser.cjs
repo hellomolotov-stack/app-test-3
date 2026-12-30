@@ -136,7 +136,16 @@ const people = [
             if (process.env.V2_SCREENSHOTS && action === 'swipe') await page.screenshot({ path: path.join(process.env.V2_SCREENSHOTS, `story-${member ? 'member' : 'guest'}.png`) });
             if (action === 'swipe') await swipeUp(page); else await page.locator('.csv-btn').tap();
             await page.locator('.cs-overlay.is-on').waitFor();
-            assert.match(await page.locator('.cs-hero h2').textContent(), member ? /подари новый опыт/ : /интеллигентное окружение/);
+            if (member) {
+                const editor = page.locator('.cs-overlay.is-on .gw-editor');
+                await editor.getByRole('button', { name: 'конверт', pressed: true }).waitFor();
+                await editor.getByRole('button', { name: 'лента' }).tap();
+                await editor.locator('[data-view] [data-wrap="ribbon"]').waitFor();
+                assert.ok(await editor.getByRole('button', { name: 'как увидит получатель' }).isVisible());
+            } else {
+                assert.match(await page.locator('.cs-hero h2').textContent(), /интеллигентное окружение/);
+                assert.equal(await page.locator('.gw-editor').count(), 0);
+            }
             assert.equal(await page.locator('.csv-overlay').count(), 0);
             await page.close();
         }
