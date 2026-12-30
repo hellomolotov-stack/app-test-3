@@ -1,4 +1,4 @@
-// Animated satin ribbon. Coordinates are local to the 358 × 148 banner. Time is in ms.
+// Animated satin ribbon. Coordinates use the original ribbon artwork. Time is in ms.
 const clamp = x => Math.min(1,Math.max(0,x))
 const smooth = x => x*x*(3-2*x)
 const ramp = (t,a,b) => smooth(clamp((t-a)/(b-a)))
@@ -70,7 +70,6 @@ export function createBowMotion(button) {
   const loops=add(defs,'g',{id:'ny-fold-loops'})
   const center=add(loops,'g')
   for (const path of [...original.children].slice(-2)) center.append(path.cloneNode(true))
-  const glints=[...svg.querySelectorAll('.ny-glint')].map(el=>el.parentNode)
   const lighting=add(defs,'linearGradient',{id:'ny-sheen',gradientUnits:'userSpaceOnUse',x1:'-20',x2:'20',y1:'-10',y2:'10'})
   for (const [offset,alpha] of [[0,0],[.36,.28],[.49,.78],[.64,.22],[1,0]]) add(lighting,'stop',{offset,'stop-color':'#fffedf','stop-opacity':alpha})
   const cast=(name,blur,alpha) => {
@@ -189,9 +188,6 @@ export function createBowMotion(button) {
       s.edge.setAttribute('d',front+' '+back)
       opacity(s.shine, .7*bump(time,120,365,854))
     }
-    const away=1-ramp(t,30,250)
-    for(const g of glints) opacity(g,away)
-    button.style.setProperty('--unwind',String(ramp(t,380,819)))
   }
   return {
     draw(t) {
@@ -202,8 +198,6 @@ export function createBowMotion(button) {
     reset() {
       scene.style.visibility='hidden'
       tie.style.visibility=''
-      for(const g of glints) g.removeAttribute('opacity')
-      button.style.removeProperty('--unwind')
     }
   }
 }
