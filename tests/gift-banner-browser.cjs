@@ -60,7 +60,17 @@ async function check(browser, owner) {
     await page.locator(owner ? '#rdMiniCard:not(.is-guest)' : '#rdMiniCard.is-guest').waitFor();
     await page.locator('html.app-ready #giftBanner + #calendarContainer').waitFor();
     assert.equal(await banner.count(), 1);
-    assert.ok(await banner.locator('svg').count());
+    // App typography binds short prepositions to the next word with a non-breaking space.
+    assert.equal((await banner.innerText()).trim().replace(/\s+/g, ' '), 'вместе в горы');
+    const pill = banner.locator('.ny-pill');
+    assert.ok(await pill.locator('svg.ny-sky').isVisible());
+    const [hit, label, cal] = await Promise.all([banner.boundingBox(), pill.boundingBox(), calendar.boundingBox()]);
+    assert.equal(Math.round(hit.height), 44);
+    assert.equal(Math.round(label.height), 34);
+    assert.ok(label.width < cal.width && label.y + label.height <= cal.y);
+    assert.ok(Math.abs(label.x + label.width / 2 - cal.x - cal.width / 2) < 1, 'Centered above calendar');
+    assert.ok(await pill.evaluate(el => getComputedStyle(el).whiteSpace === 'nowrap' && el.scrollWidth <= el.clientWidth),
+        'Gift label fits on one line');
     const openRibbon = async () => {
         await banner.tap();
         if (owner) assert.notEqual(await banner.getAttribute('aria-busy'), 'true', 'Reduced motion skips the bow');
