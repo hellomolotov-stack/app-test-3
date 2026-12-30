@@ -14,6 +14,7 @@ import { renderNewcomerPage, renderPriv, renderGuestPrivileges, renderSafetyPage
 import { renderProfiles } from './profiles.js';
 import { renderWeatherBlock, initWeatherBlock } from './weather.js';
 import { openCardSheet } from './card-sheet.js';
+import { mountGiftBanner } from './gift-banner.js';
 import { cardQrEnabled, openCardQr } from './card-qr.js';
 import { cardScratchHtml, mountCardScratch } from './card-scratch.js';
 import { openOnboardingChat } from './chat-entry.js';
@@ -932,6 +933,7 @@ export function renderHome(options = {}) {
     // При фоновой перерисовке не заменяем уже загруженные блоки на скелетоны.
     // При смене пользователя, статуса карты или вида главной пересоздаём их как обычно.
     const sameHome = options.preserveLoadedBlocks === true && main.dataset.homeKey === homeKey;
+    const keepGiftBanner = sameHome ? main.querySelector('#giftBanner') : null;
     const keepCircle = sameHome ? main.querySelector('#circleContainer') : null;
     const keepAchievements = sameHome ? main.querySelector('#myAchievements') : null;
     const keepWeather = sameHome && main.dataset.homeNearestHike === nearestHike ? main.querySelector('#weatherBlock') : null;
@@ -942,6 +944,8 @@ export function renderHome(options = {}) {
     } else {
         renderGuestHome();
     }
+    const calendar = main.querySelector('#calendarContainer');
+    if (calendar) mountGiftBanner(calendar, keepGiftBanner);
     main.dataset.homeKey = homeKey;
     main.dataset.homeNearestHike = nearestHike;
     // Сохраняем существующие DOM-узлы вместе с обработчиками и незавершёнными загрузками.

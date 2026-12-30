@@ -95,7 +95,7 @@ const letter = `<defs>
  </g>
 </g>`;
 
-const ribbon = `<defs>
+const ribbonPaint = `<defs>
 <linearGradient id="satin" x1="0" y1=".25" x2="1" y2=".15">
 <stop stop-color="#a8bc09"/><stop offset=".12" stop-color="#defd12"/><stop offset=".29" stop-color="#fafda7"/><stop offset=".46" stop-color="#e4ff28"/><stop offset=".76" stop-color="#c1de03"/><stop offset=".96" stop-color="#7c9502"/><stop offset="1" stop-color="#effd31"/>
 </linearGradient>
@@ -131,7 +131,8 @@ const ribbon = `<defs>
  <path d="M-16 -11Q-8 -20 13 -16Q21 -4 14 13Q7 17 -14 15Q-20 2 -16 -11" fill="url(#satin)" stroke="#eaff45" stroke-width="1" transform="rotate(-14)"/>
  <path d="M-14 -9Q-6 -17 11 -15M-12 14Q-17 2 -13 -8" fill="none" stroke="#f4fd96" transform="rotate(-14)" opacity=".73"/>
 </g>
-</defs>
+</defs>`;
+const ribbon = ribbonPaint + `
 <ellipse cx="184" cy="295" rx="146" ry="22" fill="url(#dim)"/>
 <g class="move-card b-card"><g class="real-card"></g></g>
 <g class="wrap">
@@ -157,9 +158,16 @@ const ribbon = `<defs>
  </g>
 </g>`;
 
+// Keep the banner and real gift in separate SVG namespaces while sharing the same silk.
+function scopeArt(svg, prefix) {
+    return svg.replace(/(id="|href="#|url\(#)([a-zA-Z][\w-]*)/g, '$1' + prefix + '$2');
+}
+export const bannerRibbonPaint = scopeArt(ribbonPaint, 'foil-');
+
 let sequence = 0;
+export const holidayEnd = Date.parse('2027-01-11T00:00:00+03:00');
 export function holidayYear(now = Date.now()) {
-    return now >= Date.parse('2026-12-01T00:00:00+03:00') && now < Date.parse('2027-01-11T00:00:00+03:00') ? 2027 : null;
+    return now >= Date.parse('2026-12-01T00:00:00+03:00') && now < holidayEnd ? 2027 : null;
 }
 
 export function giftArt(design, year = holidayYear()) {
@@ -174,7 +182,7 @@ export function giftArt(design, year = holidayYear()) {
     const shapes = (bow ? ribbon : letter)
         .replace('<g class="real-card"></g>', face)
         .replace('<tspan data-year>2027</tspan>', year === 2027 ? '2027' : '<tspan font-size="20" letter-spacing="0">для тебя</tspan>');
-    const svg = (common + shapes + stars).replace(/(id="|href="#|url\(#)([a-zA-Z][\w-]*)/g, '$1' + prefix + '$2');
+    const svg = scopeArt(common + shapes + stars, prefix);
     return `<svg class="gw-art" data-wrap="${bow ? 'ribbon' : 'letter'}" viewBox="0 0 360 340" focusable="false" aria-hidden="true">${svg}</svg>`;
 }
 

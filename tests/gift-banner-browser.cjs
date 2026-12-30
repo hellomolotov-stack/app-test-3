@@ -1,0 +1,108 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('./_playwright.cjs');
+
+const root = path.resolve(__dirname, '..');
+const origin = 'https://gift-banner.local';
+const hikes = { '2027-01-17': { title: 'хайк на Аю-Даг', start_time: '11:00' } };
+const deadline = Date.parse('2027-01-11T00:00:00+03:00');
+
+async function check(browser, owner) {
+    const page = await browser.newPage({
+        viewport: { width: owner ? 390 : 320, height: 844 },
+        hasTouch: true, serviceWorkers: 'block', timezoneId: 'America/Los_Angeles',
+        reducedMotion: owner ? 'reduce' : 'no-preference',
+    });
+    const errors = [];
+    page.setDefaultTimeout(15000);
+    page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(({ hikes, owner }) => {
+        const user = { id: 123, first_name: 'Аня', allows_write_to_pm: true };
+        window.Telegram = { WebApp: {
+            initData: 'test-only', initDataUnsafe: { user }, platform: 'tdesktop',
+            expand() {}, onEvent() {}, offEvent() {}, disableVerticalSwipes() {},
+            BackButton: { hide() {}, show() {}, onClick() {}, offClick() {} },
+            HapticFeedback: { impactOccurred() {}, selectionChanged() {} },
+        } };
+        const value = key => {
+            if (key === 'hikes') return hikes;
+            if (key === 'members/123' && owner) return { user_id: 123, card_image_url: 'assets/card-front.jpg' };
+            return null;
+        };
+        window.firebase = { initializeApp() {}, database: () => ({ ref: key => ({
+            once: async () => ({ val: () => value(key) }),
+            on: (event, cb) => setTimeout(() => cb({ val: () => value(key) }), 2200), off() {},
+        }) }), auth: () => ({ currentUser: { uid: '123' }, onAuthStateChanged(cb) { queueMicrotask(cb); return () => {}; } }) };
+    }, { hikes, owner });
+    await page.context().route('**/*', route => {
+        const req = route.request(), url = new URL(req.url());
+        if (url.origin === origin) {
+            if (url.pathname === '/api/hikes') return route.fulfill({ json: hikes });
+            if (url.pathname === '/api/me') return route.fulfill({ json: {
+                uid: '123', card: { status: owner ? 'active' : 'inactive', hikes: 0, cardUrl: owner ? 'assets/card-front.jpg' : '' },
+                regs: {}, notes: [], stories: [], collections: {}, people: [], links: [], stats: {},
+            } });
+            if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { status: 'ok', metrics: {}, going: {}, collections: {}, created: 0 } });
+            const file = path.join(root, url.pathname === '/' ? 'index.html' : url.pathname);
+            if (file.startsWith(root + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) {
+                return route.fulfill({ path: file, ...(file.endsWith('.js') ? { contentType: 'application/javascript' } : {}) });
+            }
+        }
+        if (req.resourceType() === 'script') return route.fulfill({ contentType: 'application/javascript', body: '' });
+        return route.fulfill({ json: {} });
+    });
+    await page.clock.setFixedTime(new Date(owner ? '2027-01-10T20:00:00Z' : '2026-12-30T12:00:00Z'));
+    await page.goto(origin);
+    const banner = page.locator('#giftBanner');
+    const calendar = page.locator('#calendarContainer');
+    const composer = page.locator('.cs-overlay.gw-composer');
+    await page.locator(owner ? '#rdMiniCard:not(.is-guest)' : '#rdMiniCard.is-guest').waitFor();
+    await page.locator('html.app-ready #giftBanner + #calendarContainer').waitFor();
+    assert.equal(await banner.count(), 1);
+    assert.ok(await banner.locator('svg').count());
+    const openRibbon = async () => {
+        await banner.tap();
+        if (owner) assert.notEqual(await banner.getAttribute('aria-busy'), 'true', 'Reduced motion skips the bow');
+        else await page.locator('#giftBanner[aria-busy="true"]').waitFor();
+        await composer.locator('[data-design="ribbon"][aria-pressed="true"]').waitFor();
+        assert.equal(await composer.count(), 1);
+        await composer.locator('[data-view] [data-wrap="ribbon"]').waitFor();
+    };
+    const close = async () => {
+        await composer.locator('.cs-grab').tap();
+        await composer.waitFor({ state: 'detached' });
+        await page.locator('#giftBanner:not([aria-busy="true"])').waitFor();
+    };
+    await openRibbon();
+    await composer.locator('[data-design="letter"]').tap();
+    await composer.locator('[data-view] [data-wrap="letter"]').waitFor();
+    await close();
+    await openRibbon();
+    await close();
+
+    // Resume an already-open app, then check a fresh load in a non-Moscow time zone.
+    const resumeAt = async time => {
+        await page.clock.setFixedTime(new Date(time));
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    };
+    await resumeAt(deadline - 1);
+    assert.equal(await banner.count(), 1);
+    await resumeAt(deadline);
+    await banner.waitFor({ state: 'detached' });
+    assert.ok(await calendar.isVisible());
+    await page.reload();
+    await page.locator('html.app-ready #calendarContainer').waitFor();
+    assert.equal(await banner.count(), 0);
+    assert.deepEqual(errors, []);
+    await page.close();
+}
+
+(async () => {
+    const browser = await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: true });
+    try {
+        await check(browser, false);
+        await check(browser, true);
+        console.log('Gift banner: guest and owner, placement, repeated opening, design switch, Moscow cutoff');
+    } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });

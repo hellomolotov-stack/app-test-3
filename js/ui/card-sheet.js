@@ -76,7 +76,7 @@ function wireTilt(stage, card) {
 }
 
 // gift: true – после оплаты выбранной карты дарителю приходит ссылка-подарок
-export function openCardSheet({ source = 'главная', hikeDate = '', hikeTitle = '', gift = false, allowTicket = true, cityEvent = false } = {}) {
+export function openCardSheet({ source = 'главная', hikeDate = '', hikeTitle = '', gift = false, giftDesign, allowTicket = true, cityEvent = false } = {}) {
     let offerTimer = null;
     haptic();
     log(gift ? 'подарок: открыл шторку' : 'карта: что внутри', !gift, state.user, { cardSource: source, hike_date: hikeDate });
@@ -178,7 +178,7 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
     observer?.observe(bar);
     document.body.style.overflow = 'hidden';
     requestAnimationFrame(() => overlay.classList.add('is-on'));
-    const giftFields = gift ? mountComposer(sheet, [state.user?.first_name, state.user?.last_name].filter(Boolean).join(' ')) : null;
+    const giftFields = gift ? mountComposer(sheet, [state.user?.first_name, state.user?.last_name].filter(Boolean).join(' '), giftDesign) : null;
     if (!gift) wireTilt(overlay.querySelector('.cs-stage'), overlay.querySelector('.cs-card'));
     if (scratch) requestAnimationFrame(() => mountCardScratch(overlay.querySelector('.cs-card'), {
         onEnough: () => window.dispatchEvent(new CustomEvent('club:act', { detail: { type: 'card_scratched' } })),
