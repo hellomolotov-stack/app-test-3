@@ -1,3 +1,5 @@
+import { giftArt, setGiftName } from './gift-art.js';
+import { readWrapping, showWrapping } from './gift-wrap.js';
 import { setUiCopy } from './copy-editor.js';
 // js/ui/gift.js – подарок: карта интеллигента другу.
 // Даритель оплачивает подарочную карту в шторке карты (openCardSheet({ gift: true })) и возвращается
@@ -19,23 +21,27 @@ function openSheet() {
     document.body.appendChild(overlay);
     requestAnimationFrame(() => overlay.classList.add('is-on'));
     const close = () => { overlay.classList.remove('is-on'); setTimeout(() => overlay.remove(), 300); };
-    overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+    overlay.addEventListener('click', e => { if (e.target === overlay || e.target.closest('.inv-grab')) close(); });
+    const web = window.Telegram?.WebApp;
+    const top = (web?.safeAreaInset?.top || 0) + (web?.contentSafeAreaInset?.top || 0);
+    overlay.querySelector('.inv-sheet').style.maxHeight = `calc(100% - ${Math.max(60, top + 24)}px - env(safe-area-inset-bottom, 0px))`;
     return { overlay, sheet: overlay.querySelector('.inv-sheet'), close };
 }
 
 function shareGift(link) {
-    const text = 'дарю тебе карту интеллигента 🎁 все хайки клуба, закрытые события клуба и свои люди. открой ссылку и прими подарок';
+    const text = 'у меня для тебя подарок. открой, когда будет минутка 🤍';
     const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
     if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
 }
 
 // ==================== ДАРИТЕЛЬ: ПОСЛЕ ОПЛАТЫ ====================
 export async function openGiftPaidScreen(inv) {
-    log('подарок: вернулся после оплаты', false, state.user, { inv });
+    log('подарок: вернулся после оплаты', false, state.user);
     const { sheet, close } = openSheet();
     // ResultURL от Robokassa может прийти чуть позже возврата – ждём ссылку до ~20 секунд
     let res = null;
     for (let i = 0; i < 10; i++) {
+        if (!sheet.isConnected) return;
         try {
             res = await serverCall('giftStatus', { inv });
             if (res.ready) break;
@@ -51,29 +57,45 @@ export async function openGiftPaidScreen(inv) {
         sheet.querySelector('[data-close]').addEventListener('click', close);
         return;
     }
-    showConfetti();
+    // A ready link must never wait on the decorative preview.
+    if (!sheet.isConnected) return;
+    if (!res.claimed) showConfetti();
     sheet.innerHTML = `<div class="inv-grab cs-grab"></div><div class="inv-scroll">
         <div class="gift-card"><img src="${CARD_IMG}" alt="карта интеллигента"></div>
         <h2 data-app-copy="copy_1c18a53be71c29d1611b">подарок готов!</h2>
         <p class="inv-sub">${res.gift_card_type === 'season' ? 'годовая карта – действует год с момента оплаты' : 'бессрочная карта – без продлений'}</p>
-        <p class="inv-sub">${res.claimed ? `🤍 подарок уже принят${res.claimed_name ? ` – ${esc(res.claimed_name)}` : ''}` : 'отправь эту ссылку тому, кому даришь карту – он откроет её, увидит, что карта от тебя, и примет подарок в приложении'}</p>
+        <p class="inv-sub">${res.claimed ? `🤍 подарок уже принят${res.claimed_name ? ` – ${esc(res.claimed_name)}` : ''}` : 'отправь ссылку лично. по ней можно принять подарок один раз'}</p>
         <div class="gift-link-box"><span>${esc(res.link)}</span></div>
         <button data-app-copy="copy_c3c0b8c1c36e1e47e1ef" class="btn btn-yellow inv-wide" data-share>отправить подарок</button>
         <button data-app-copy="copy_c55bcf6fa15b33e3731c" class="btn btn-outline inv-wide" data-copy>скопировать ссылку</button>
         <div data-app-copy="copy_2b38334d87692e2b3bb4" class="inv-note">ссылка также придёт тебе в бот, чтобы не потерялась</div></div>`;
-    sheet.querySelector('[data-share]').addEventListener('click', () => { haptic(); log('подарок: отправил ссылку', false, state.user); shareGift(res.link); });
+    readWrapping({ inv }).then(fields => {
+        if (!fields || !sheet.isConnected) return;
+        const image = sheet.querySelector('.gift-card');
+        image.className = 'gw-paid';
+        image.innerHTML = giftArt(fields.design, fields.newYear);
+        setGiftName(image, fields.name);
+        sheet.classList.add('gw-receive');
+    }).catch(() => {});  // Still allow sending and copying when artwork is slow or unavailable.
+    if (res.claimed) {
+        sheet.querySelectorAll('.gift-link-box,[data-share],[data-copy],.inv-note').forEach(el => el.remove());
+        return;
+    }
+    sheet.querySelector('[data-share]').addEventListener('click', () => { haptic(); log('подарок: открыл отправку', false, state.user); shareGift(res.link); });
     sheet.querySelector('[data-copy]').addEventListener('click', async e => {
         haptic();
-        try { await navigator.clipboard.writeText(res.link); e.currentTarget.textContent = 'скопировано ✓'; }
-        catch (err) { e.currentTarget.textContent = 'не получилось – выдели ссылку выше'; }
+        const button = e.currentTarget;
+        try { await navigator.clipboard.writeText(res.link); button.textContent = 'скопировано ✓'; }
+        catch (err) { button.textContent = 'не получилось – выдели ссылку выше'; }
     });
 }
 
 // ==================== ПОЛУЧАТЕЛЬ ====================
 export async function openGiftReceiveScreen(code) {
-    log('подарок: открыл подарок', state.userCard?.status !== 'active', state.user, { code });
+    log('подарок: открыл подарок', state.userCard?.status !== 'active', state.user);
     const { sheet, close } = openSheet();
     let info;
+    const wrapping = readWrapping({ code }).catch(() => undefined);
     try {
         info = await serverCall('giftInfo', { code });
     } catch (e) {
@@ -81,6 +103,21 @@ export async function openGiftReceiveScreen(code) {
         sheet.querySelector('[data-close]').addEventListener('click', close);
         return;
     }
+    const fields = await wrapping;
+    if (!sheet.isConnected) return;
+    if (fields === undefined) {
+        sheet.innerHTML = `<div class="inv-grab cs-grab"></div><div class="inv-scroll">
+            <div class="inv-msg">не удалось загрузить поздравление</div>
+            <button class="btn btn-yellow inv-wide" data-retry>попробовать ещё раз</button>
+            <button class="btn btn-outline inv-wide" data-skip>открыть без оформления</button></div>`;
+        sheet.querySelector('[data-retry]').onclick = () => openGiftReceiveScreen(code);
+        sheet.querySelector('[data-skip]').onclick = () => renderGift(sheet, close, code, info, null);
+        return;
+    }
+    renderGift(sheet, close, code, info, fields);
+}
+
+function renderGift(sheet, close, code, info, fields) {
     const name = esc(info.from_name || 'член клуба');
     let action;
     if (info.self) action = `<div data-app-copy="copy_25b0c9ce9a3314786729" class="inv-msg">это твой подарок – отправь ссылку тому, кому даришь карту</div>`;
@@ -89,10 +126,26 @@ export async function openGiftReceiveScreen(code) {
     else if (info.has_card) action = `<div data-app-copy="copy_0569f0f4c405c881d739" class="inv-msg">у тебя уже есть карта интеллигента 🤍 подарок лучше передать тому, у кого её ещё нет</div>`;
     else action = `<button data-app-copy="copy_fb06631ff98435056a4f" class="btn btn-yellow inv-wide" data-claim>принять подарок</button>`;
 
+    if (fields && (!info.claimed || info.claimed_by_me || info.self)) {
+        sheet.classList.add('gw-receive');
+        sheet.innerHTML = '<div class="inv-grab cs-grab"></div><div class="gw-view"></div>';
+        showWrapping(sheet.querySelector('.gw-view'), fields, info.from_name, info.gift_card_type, {
+            onOpen(actions) {
+                actions.innerHTML = action;
+                actions.querySelector('[data-claim]')?.classList.add('gw-main');
+                wireClaim(sheet, actions, close, code, () => {
+                    info.claimed_by_me = true;
+                    renderGift(sheet, close, code, info, fields);
+                });
+            }
+        });
+        return;
+    }
+    // Legacy links and links with a status message can still be used without gift metadata.
     sheet.innerHTML = `<div class="inv-grab cs-grab"></div><div class="inv-scroll">
         <div class="gift-card"><img src="${CARD_IMG}" alt="карта интеллигента"></div>
         <h2><span>${name}</span> дарит тебе карту интеллигента</h2>
-        <p class="inv-sub">${info.gift_card_type === 'season' ? 'годовая' : 'бессрочная'} карта главного хайкинг-клуба большой Ялты: все хайки клуба, закрытые события и люди, с которыми хочется идти дальше${info.gift_card_type === 'season' ? '<br><br>действует начиная с текущего сезона плюс следующий' : ''}</p>
+        <p class="inv-sub">${info.gift_card_type === 'season' ? 'годовая' : 'бессрочная'} карта главного хайкинг-клуба большой Ялты: все хайки клуба, закрытые события и люди, с которыми хочется идти дальше</p>
         <button type="button" class="inv-card-link" data-what>что даёт карта <span>›</span></button>
         <div class="inv-action">${action}</div></div>`;
     if (!info.self && !info.claimed && !info.has_card) showConfetti();
@@ -101,23 +154,36 @@ export async function openGiftReceiveScreen(code) {
         haptic();
         import('./card-sheet.js').then(m => m.openCardSheet({ source: 'подарок' }));
     });
-    const claimBtn = sheet.querySelector('[data-claim]');
+    wireClaim(sheet, sheet.querySelector('.inv-action'), close, code);
+}
+
+function wireClaim(sheet, actions, close, code, reread) {
+    const claimBtn = actions.querySelector('[data-claim]');
     claimBtn?.addEventListener('click', async () => {
         if (claimBtn.dataset.busy) return;
         claimBtn.dataset.busy = '1';
+        const replay = sheet.querySelector('.gw-link');
+        if (replay) replay.disabled = true;
         haptic();
         setUiCopy(claimBtn, ["copy_34799fbaf63847dcefc4", 'принимаем…']);
         try {
             await serverCall('giftClaim', { code });
             log('подарок: принял', true, state.user);
             showConfetti();
-            sheet.querySelector('.inv-action').innerHTML = `
+            if (!sheet.isConnected) return;
+            if (replay && reread) {
+                replay.disabled = false;
+                replay.textContent = 'перечитать поздравление';
+                replay.onclick = reread;
+            }
+            actions.innerHTML = `
                 <div data-app-copy="copy_db309363ec523011a4c1" class="inv-msg is-ok">🎉 карта твоя!</div>
                 <p data-app-copy="copy_36f5866435896777514f" class="inv-sub">организатор свяжется с тобой, чтобы выпустить карту. а пока загляни в календарь – там ближайшие хайки</p>
                 <button data-app-copy="copy_a83539dd668af2bdec24" class="btn btn-outline inv-wide" data-close>отлично</button>`;
             sheet.querySelector('[data-close]').addEventListener('click', close);
         } catch (e) {
             setUiCopy(claimBtn, ["copy_fb06631ff98435056a4f", 'принять подарок']);
+            if (replay) replay.disabled = false;
             delete claimBtn.dataset.busy;
             alert(e.message || 'не получилось принять подарок, попробуй ещё раз');
         }

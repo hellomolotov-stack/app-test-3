@@ -1,3 +1,4 @@
+import { composerHtml, mountComposer, saveWrapping } from './gift-wrap.js';
 import { setUiCopy } from './copy-editor.js';
 // js/ui/card-sheet.js – шторка «карта интеллигента»: карта крутится в 3D, что внутри,
 // партнёры, клуб в цифрах и выбор карты. Открывается кнопкой «узнать» на главной.
@@ -102,7 +103,7 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
     // гость в новом интерфейсе: карта в слайдере под защитным покрытием – его можно стереть пальцем
     const scratch = !gift && state.userCard?.status !== 'active' && isV2();
     const overlay = document.createElement('div');
-    overlay.className = `cs-overlay${cityEvent ? ' is-city' : ''}`;
+    overlay.className = `cs-overlay${gift ? ' gw-composer' : ''}${cityEvent ? ' is-city' : ''}`;
     const reader = document.querySelector('.mmr-overlay');
     if (reader) overlay.style.zIndex = String(Math.max(2100, Number(getComputedStyle(reader).zIndex) || 0) + 10);
     overlay.innerHTML = `
@@ -110,15 +111,17 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
             <div class="cs-grab"></div>
             <div class="cs-scroll">
                 ${cityHtml}
+                ${gift ? composerHtml(rub(season), rub(permanent)) + '<details class="gw-benefits"><summary>что даёт карта</summary><p class="gw-hint">годовая карта действует год с момента оплаты, бессрочная — без продлений</p>' : `
                 <div class="cs-hero${ev ? ' is-under-city' : ''}">
                     <div class="cs-stage"><div class="cs-card${scratch ? ' cs-scratch' : ''}">${scratch ? cardScratchHtml() : `<img src="${CARD_IMG}" alt="карта члена клуба хайкинг интеллигенции">`}</div></div>
-                    <h2>${gift ? 'подари новый опыт' : ev ? 'карта интеллигента' : 'интеллигентное окружение'}</h2>
+                    <h2>${ev ? 'карта интеллигента' : 'интеллигентное окружение'}</h2>
                     <div data-app-copy="copy_404c32361a1405373eeb" class="cs-club">в главном хайкинг-клубе большой Ялты</div>
-                    ${gift || ev ? `<p>${gift ? 'подари другу то, что есть у тебя: все хайки клуба, закрытые события и людей, с которыми хочется идти дальше' : 'карта интеллигента – это все хайки клуба, закрытые события и люди, с которыми хочется идти дальше'}</p>` : ''}
+                    ${ev ? `<p>карта интеллигента – это все хайки клуба, закрытые события и люди, с которыми хочется идти дальше</p>` : ''}
                     ${membersHtml()}
                 </div>
 
-                ${!gift || ev ? '' : '<div data-app-copy="copy_335dfc582ce43aef8b2a" class="cs-why">🌱 клуб растёт вместе с владельцами карты. всё новое, от маршрутов до этого приложения, появляется благодаря их поддержке</div>'}
+                ${ev ? '' : '<div data-app-copy="copy_335dfc582ce43aef8b2a" class="cs-why">🌱 клуб растёт вместе с владельцами карты. всё новое, от маршрутов до этого приложения, появляется благодаря их поддержке</div>'}
+                `}
                 <div data-app-copy="copy_e4be10bf5d1518297751" class="cs-sec">что внутри</div>
                 <div class="cs-ben"><div data-app-copy="copy_fcdffa450af74915bce1" class="cs-e">🥾</div><div><b data-app-copy="copy_f6dcce2136fd03ea3d03">хайки без оплаты билетов</b><span data-app-copy="copy_b6a1b5d59b1f3ffa92b3">записывайся без покупки билета, даже если места закончились. можешь взять с собой +1 на хайк, если он ещё не ходил с нами</span></div></div>
                 <div class="cs-ben"><div data-app-copy="copy_98422d5d50dd96dfa720" class="cs-e">🧭</div><div><b data-app-copy="copy_90d8c13eb0d68be2ed94">соло хайкинг</b><span data-app-copy="copy_70ff9d0825517314521f">все маршруты клуба и наш опыт для самостоятельных хайков: где начать, как пройти и что учесть</span></div></div>
@@ -132,14 +135,7 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
                 ${partnersHtml()}
                 ${statsHtml()}
 
-                ${gift ? `
-                <div data-app-copy="copy_c9244b77d0f04fb7d326" class="cs-sec">как подарить</div>
-                <div class="cs-gift-steps">
-                    <div><i>1</i><span data-app-copy="copy_deeb110097c1d50e53ad">оплачиваешь карту</span></div>
-                    <div><i>2</i><span data-app-copy="copy_e6b1836dd61a888743a3">получаешь ссылку-подарок</span></div>
-                    <div><i>3</i><span data-app-copy="copy_f8267047b758ae74d416">друг открывает её и видит, что карта от тебя</span></div>
-                </div>
-                ` : ''}
+                ${gift ? '</details>' : `
                 <div data-app-copy="copy_5ebc2aa99a9411db2fc2" class="cs-sec">выбери карту</div>
                 <div class="cs-plans">
                     <button type="button" class="cs-plan is-on" data-plan="permanent">
@@ -154,10 +150,11 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
                         <span data-app-copy="copy_9545a05f604dd913e379">действует год с момента оплаты</span>
                     </button>
                 </div>
+                `}
                 ${gift ? '' : '<button type="button" class="cs-support" id="csSupport">оплачивал билет и не успел сходить? напиши нам – зачтём его в стоимость карты</button>'}
             </div>
             <div class="cs-bar">
-                <button type="button" class="btn btn-yellow cs-buy" id="csBuy">${gift ? `подарить бессрочную · ${rub(permanent)}` : buyLabel(permanent, true)}</button>
+                <button type="button" class="btn btn-yellow cs-buy" id="csBuy">${gift ? `оформить за ${rub(season)}` : buyLabel(permanent, true)}</button>
                 ${gift ? '' : `<button type="button" class="btn cs-buy cs-buy-season" id="csBuySeason">купить на год · ${rub(season)}</button>`}
                 ${ev ? '<div data-app-copy="copy_a7aa1ad0d347a09d321d" class="cs-city-note">после оплаты ты сразу в списке гостей</div>' : ''}
                 ${isReturning || gift || !allowTicket || cityEvent ? '' : `<button type="button" class="cs-ticket" id="csTicket">сначала схожу по билету · ${rub(TICKET_PRICE)}</button>`}
@@ -167,7 +164,9 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
     // верх шторки – ниже кнопок Telegram «Закрыть» и «•••» (в полноэкранном режиме они поверх приложения)
     const tgw = window.Telegram?.WebApp;
     const inset = (tgw?.safeAreaInset?.top || 0) + (tgw?.contentSafeAreaInset?.top || 0);
-    overlay.querySelector('.cs-sheet').style.height = `calc(100% - ${inset ? inset + 24 : 50}px - env(safe-area-inset-bottom, 0px))`;
+    const sheet = overlay.querySelector('.cs-sheet');
+    sheet.style.height = `calc(100% - ${inset ? inset + 24 : 50}px - env(safe-area-inset-bottom, 0px))`;
+    if (gift) sheet.style.maxHeight = sheet.style.height;
     document.body.appendChild(overlay);
     // Floating purchase controls can grow with the number of offers and font size.
     // Always allow scrolling the last support button fully above the bar.
@@ -179,7 +178,8 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
     observer?.observe(bar);
     document.body.style.overflow = 'hidden';
     requestAnimationFrame(() => overlay.classList.add('is-on'));
-    wireTilt(overlay.querySelector('.cs-stage'), overlay.querySelector('.cs-card'));
+    const giftFields = gift ? mountComposer(sheet, [state.user?.first_name, state.user?.last_name].filter(Boolean).join(' ')) : null;
+    if (!gift) wireTilt(overlay.querySelector('.cs-stage'), overlay.querySelector('.cs-card'));
     if (scratch) requestAnimationFrame(() => mountCardScratch(overlay.querySelector('.cs-card'), {
         onEnough: () => window.dispatchEvent(new CustomEvent('club:act', { detail: { type: 'card_scratched' } })),
     }));
@@ -202,8 +202,8 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
     // свайп вниз – общий для всех шторок (sheet-drag.js), тап по ручке тоже закрывает
     overlay.querySelector('.cs-grab').addEventListener('click', close);
 
-    let plan = 'permanent';
-    let selectedPrice = permanent;
+    let plan = gift ? 'season' : 'permanent';
+    let selectedPrice = gift ? season : permanent;
     const buyBtn = overlay.querySelector('#csBuy');
     overlay.querySelectorAll('.cs-plan').forEach(btn => btn.addEventListener('click', () => {
         if (buyBtn.dataset.busy) return;
@@ -212,7 +212,10 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
         selectedPrice = plan === 'permanent' ? permanent : season;
         overlay.querySelectorAll('.cs-plan').forEach(b => b.classList.toggle('is-on', b === btn));
         // у покупки для себя две постоянные кнопки (навсегда и сезон) – выбор карточки только подсвечивает
-        if (gift) buyBtn.textContent = `подарить ${plan === 'permanent' ? 'бессрочную' : 'годовую'} · ${rub(selectedPrice)}`;
+        if (gift) {
+            buyBtn.textContent = `оформить за ${rub(selectedPrice)}`;
+            overlay.querySelectorAll('.cs-plan').forEach(b => b.setAttribute('aria-pressed', b === btn));
+        }
         else { plan = 'permanent'; selectedPrice = permanent; }
     }));
 
@@ -227,14 +230,16 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
             delete buyBtn_.dataset.busy;
             return;
         }
-        bought = true;
+        if (gift && !overlay.classList.contains('is-on')) return;
+        const wrapping = giftFields?.();
+        if (gift) scroll.inert = true;
         act('card_buy');
         haptic();
         const label = buyBtn_.innerHTML;
         setUiCopy(buyBtn_, ["copy_25d2b3d11d96bf71537e", 'открываем оплату…']);
         log(gift ? 'подарок: клик оплатить' : (plan === 'permanent' ? 'клик бессрочная карта' : 'клик сезонная карта'), !gift, state.user, { cardSource: 'шторка карты', hike_date: hikeDate });
         try {
-            const { url } = await initPayment({
+            const payment = await initPayment({
                 userId: state.user?.id,
                 firstName: state.user?.first_name,
                 lastName: state.user?.last_name,
@@ -244,14 +249,23 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
                 giftCardType: gift ? plan : undefined,
                 expectedAmount: selectedPrice
             });
-            if (!gift) rememberCardPayment({ hikeDate, hikeTitle, plan });
-            close();
+            const { url } = payment;
+            if (gift) {
+                if (!overlay.classList.contains('is-on')) return;
+                await saveWrapping(payment, wrapping, plan);
+                if (!overlay.classList.contains('is-on')) return;
+            } else rememberCardPayment({ hikeDate, hikeTitle, plan });
             openLink(url, gift ? 'оплата подарочной карты' : plan === 'offer' ? 'оплата карты по спецпредложению' : (plan === 'permanent' ? 'оплата бессрочной карты' : 'оплата сезонной карты'), true);
+            bought = true;
+            close();
         } catch (err) {
-            console.error('initPayment error:', err);
+            if (gift) {
+                scroll.inert = false;
+                if (!overlay.classList.contains('is-on')) return;
+            } else console.error('initPayment error:', err);
             buyBtn_.innerHTML = label;
             delete buyBtn_.dataset.busy;
-            alert(paymentErrorText(err, 'Не удалось открыть оплату. Проверь соединение и попробуй ещё раз.'));
+            alert(paymentErrorText(err, gift ? 'не удалось подготовить подарок. оплата не открывалась, попробуй ещё раз' : 'Не удалось открыть оплату. Проверь соединение и попробуй ещё раз.'));
         }
     };
     buyBtn.addEventListener('click', () => pay(buyBtn, gift ? plan : (plan === 'offer' ? 'offer' : 'permanent'), gift ? selectedPrice : (plan === 'offer' ? selectedPrice : permanent)));
