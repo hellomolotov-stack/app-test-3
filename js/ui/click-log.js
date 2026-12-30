@@ -56,7 +56,7 @@ function send(label, el) {
 export function initClickLog() {
     document.addEventListener('click', e => {
         const el = e.target.closest?.(CLICKABLE);
-        if (!el || el.closest('.adm')) return;          // админку не логируем
+        if (!el || el.closest('.adm, [data-gift-demo]')) return; // admin and demo clicks are not customer actions
         const seqBefore = logSeq;
         const wasCollapsed = el.closest('.card-container')?.classList.contains('is-collapsed');
         // после всех обработчиков клика проверяем, залогировал ли кто-то это нажатие сам
