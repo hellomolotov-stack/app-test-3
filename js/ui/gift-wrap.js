@@ -24,12 +24,12 @@ export function composerHtml(season, permanent) {
     </div>`;
 }
 
-export function mountComposer(sheet, sender) {
+export function mountComposer(sheet, sender, initialDesign = 'letter') {
     const editor = sheet.querySelector('.gw-editor');
     const sample = editor.querySelector('[data-view]');
     const name = editor.querySelector('[name="giftName"]');
     const note = editor.querySelector('[name="giftNote"]');
-    let design = 'letter';
+    let design = initialDesign === 'ribbon' ? 'ribbon' : 'letter';
     const current = () => ({ design, name: name.value.trim(), note: note.value.trim() });
     const paint = () => {
         sample.innerHTML = giftArt(design);
