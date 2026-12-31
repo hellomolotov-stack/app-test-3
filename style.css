@@ -9229,22 +9229,35 @@ button.rd-pass-meeting { cursor: pointer; }
 .gw-receive .gift-link-box { overflow-wrap:anywhere; }
 @media (prefers-reduced-motion:reduce) { .gw-art, .gw-art * { transition:none!important; animation:none!important; } }
 
-/* Новогодняя строка над календарём. Видимая плашка 34 px, область нажатия 44 px. */
+/* Новогодняя строка под сторис. Видимая плашка 36 px, область нажатия 44 px. */
 .ny-banner {
     appearance:none; display:flex; align-items:center; justify-content:center;
-    width:fit-content; height:44px; margin:-6px auto 6px; padding:0 8px;
-    border:0; border-radius:24px; background:transparent; color:#e6e7ea;
-    font:inherit; font-size:13.5px; font-weight:510; line-height:1.1; letter-spacing:-.017em;
+    width:fit-content; height:44px; margin:-6px auto 8px; padding:0 8px;
+    border:0; border-radius:24px; background:transparent; color:#fff;
+    font:inherit; font-size:14.5px; font-weight:600; line-height:1.1; letter-spacing:-.017em;
     white-space:nowrap; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
 }
 .ny-pill {
-    display:inline-flex; align-items:center; flex:none; gap:8px; height:34px; padding:0 14px 0 12px;
+    display:inline-flex; align-items:center; flex:none; gap:9px; height:36px; padding:0 14px 0 8px;
     overflow:hidden; border-radius:20px; transition:transform .22s ease;
-    box-shadow:inset 0 0 0 1px #e4eaff26,inset 0 1px .6px #ffffff10;
-    background:linear-gradient(112deg,#ffffff1c,#b6c0d212 55%,#e7efff19);
+    box-shadow:inset 0 0 0 1px #d2e7ff45,inset 0 1px .5px #fff1;
+    background:linear-gradient(115deg,rgba(215,234,252,.23),rgba(166,195,232,.135) 65%,rgba(201,216,242,.16));
 }
-.ny-sky { width:32px; height:34px; margin-right:1px; overflow:visible; filter:saturate(.75); }
-.ny-chevron { margin-left:2px; color:#929ba7; transition:transform .2s; }
+.ny-card { position:relative; width:41px; height:27px; transform:rotate(-7deg); margin-left:1px; }
+.ny-card::before {
+    content:''; position:absolute; inset:2px 1px 1.5px; border-radius:3px;
+    background:url(assets/card-front.jpg) center / cover no-repeat;
+    box-shadow:0 0 0 .5px #b0daff82,0 2px 4px #09182c70;
+}
+.ny-sky {
+    position:absolute; top:1.7px; left:0; width:26px; height:24px;
+    overflow:hidden; border-radius:3px; filter:saturate(.94);
+}
+@media(prefers-reduced-motion:no-preference) {
+    .ny-banner[aria-busy] .ny-card::before { animation:ny-card-rise .8s ease-in-out; }
+}
+@keyframes ny-card-rise { 65% { transform:translate(1px,-2px) rotate(7deg); } }
+.ny-chevron { margin-left:1px; color:#cbd3dc; transition:transform .2s; }
 .ny-banner:active .ny-pill { transform:scale(.973); }
 .ny-banner:focus-visible { outline:2px solid var(--yellow); }
 @media(hover:hover) { .ny-banner:hover .ny-chevron { transform:translateX(2px); color:#fff; } }

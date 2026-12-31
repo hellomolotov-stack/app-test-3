@@ -944,8 +944,9 @@ export function renderHome(options = {}) {
     } else {
         renderGuestHome();
     }
-    const calendar = main.querySelector('#calendarContainer');
-    if (calendar) mountGiftBanner(calendar, keepGiftBanner);
+    // The host stays in place while stories load, refresh or disappear.
+    const storiesHost = main.querySelector('#clubStoriesHost');
+    if (storiesHost) mountGiftBanner(storiesHost, keepGiftBanner);
     main.dataset.homeKey = homeKey;
     main.dataset.homeNearestHike = nearestHike;
     // Сохраняем существующие DOM-узлы вместе с обработчиками и незавершёнными загрузками.

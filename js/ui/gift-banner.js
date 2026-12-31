@@ -4,19 +4,21 @@ import { openCardSheet } from './card-sheet.js';
 
 function bannerArt() {
     return `<span class="ny-pill">
-        <svg class="ny-sky" viewBox="197 -5 154 156" aria-hidden="true" focusable="false">
-            ${bannerRibbonPaint}
-            <defs><path id="ny-twinkle" fill="#fff" d="M0 -12Q1 -1 10 0Q1 1 0 12Q-1 1 -10 0Q-1 -1 0 -12Z"/></defs>
-            <g class="ny-tie" transform="translate(274 73) rotate(14)">
-                <rect x="-20" y="-110" width="40" height="225" fill="url(#foil-satin)"/>
-                <rect x="-20" y="-110" width="40" height="225" fill="url(#foil-weave)" opacity=".5"/>
-                <g transform="rotate(-18) scale(.74)">
-                    <use href="#foil-knot" transform="translate(4 7)" style="filter:brightness(.12) blur(4px)" opacity=".7"/>
-                    <use href="#foil-knot"/>
+        <span class="ny-card" aria-hidden="true">
+            <svg class="ny-sky" viewBox="197 -5 154 156" focusable="false">
+                ${bannerRibbonPaint}
+                <defs><path id="ny-twinkle" fill="#fff" d="M0 -12Q1 -1 10 0Q1 1 0 12Q-1 1 -10 0Q-1 -1 0 -12Z"/></defs>
+                <g class="ny-tie" transform="translate(274 73)">
+                    <rect x="-20" y="-110" width="40" height="225" fill="url(#foil-satin)"/>
+                    <rect x="-20" y="-110" width="40" height="225" fill="url(#foil-weave)" opacity=".5"/>
+                    <g transform="rotate(-10) scale(.9)">
+                        <use href="#foil-knot" transform="translate(4 7)" style="filter:brightness(.12) blur(4px)" opacity=".7"/>
+                        <use href="#foil-knot"/>
+                    </g>
                 </g>
-            </g>
-        </svg>
-        <span>вместе в горы</span>
+            </svg>
+        </span>
+        <span>карта в подарок</span>
         <svg class="ny-chevron" width="6" height="11" viewBox="0 0 7 11" fill="none" aria-hidden="true" focusable="false">
             <path stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" d="m1.5 1.5 4 4-4 4"/>
         </svg>
@@ -88,7 +90,7 @@ function wireBanner(button) {
     });
 }
 
-export function mountGiftBanner(calendar, previous) {
+export function mountGiftBanner(storiesHost, previous) {
     if (!holidayYear()) return;
     const button = previous || document.createElement('button');
     if (!previous) {
@@ -96,11 +98,11 @@ export function mountGiftBanner(calendar, previous) {
         button.type = 'button';
         button.className = 'ny-banner';
         button.setAttribute('aria-haspopup', 'dialog');
-        button.setAttribute('aria-label', 'вместе в горы · выбрать упаковку карты');
+        button.setAttribute('aria-label', 'карта в подарок · выбрать упаковку карты');
         button.innerHTML = bannerArt();
         wireBanner(button);
     }
-    calendar.before(button);
+    storiesHost.after(button);
     document.addEventListener('visibilitychange', syncExpiry);
     window.addEventListener('pageshow', syncExpiry);
     syncExpiry();

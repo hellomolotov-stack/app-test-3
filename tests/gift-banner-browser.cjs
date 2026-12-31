@@ -5,7 +5,7 @@ const { chromium } = require('./_playwright.cjs');
 
 const root = path.resolve(__dirname, '..');
 const origin = 'https://gift-banner.local';
-const hikes = { '2027-01-17': { title: 'хайк на Аю-Даг', start_time: '11:00' } };
+const hikes = { '2027-01-17': { title: '' } };
 const deadline = Date.parse('2027-01-11T00:00:00+03:00');
 
 async function check(browser, owner) {
@@ -41,7 +41,8 @@ async function check(browser, owner) {
             if (url.pathname === '/api/hikes') return route.fulfill({ json: hikes });
             if (url.pathname === '/api/me') return route.fulfill({ json: {
                 uid: '123', card: { status: owner ? 'active' : 'inactive', hikes: 0, cardUrl: owner ? 'assets/card-front.jpg' : '' },
-                regs: {}, notes: [], stories: [], collections: {}, people: [], links: [], stats: {},
+                regs: {}, notes: [], collections: {}, people: [], links: [], stats: {},
+                stories: owner ? [{ id: 'winter', type: 'custom', title: 'зимние хайки' }] : [],
             } });
             if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { status: 'ok', metrics: {}, going: {}, collections: {}, created: 0 } });
             const file = path.join(root, url.pathname === '/' ? 'index.html' : url.pathname);
@@ -52,21 +53,33 @@ async function check(browser, owner) {
         if (req.resourceType() === 'script') return route.fulfill({ contentType: 'application/javascript', body: '' });
         return route.fulfill({ json: {} });
     });
-    await page.clock.setFixedTime(new Date(owner ? '2027-01-10T20:00:00Z' : '2026-12-30T12:00:00Z'));
+    await page.clock.setFixedTime(new Date('2026-12-31T12:00:00+03:00'));
     await page.goto(origin);
     const banner = page.locator('#giftBanner');
     const calendar = page.locator('#calendarContainer');
     const composer = page.locator('.cs-overlay.gw-composer');
     await page.locator(owner ? '#rdMiniCard:not(.is-guest)' : '#rdMiniCard.is-guest').waitFor();
-    await page.locator('html.app-ready #giftBanner + #calendarContainer').waitFor();
+    const underStories = page.locator('html.app-ready #clubStoriesHost + #giftBanner');
+    await underStories.waitFor();
+    const stories = page.locator('#clubStoriesHost .cst-row');
+    if (owner) await stories.waitFor();
+    else assert.equal(await stories.count(), 0);
+    const countdown = page.locator('.research-release');
+    await countdown.waitFor();
     assert.equal(await banner.count(), 1);
     // App typography binds short prepositions to the next word with a non-breaking space.
-    assert.equal((await banner.innerText()).trim().replace(/\s+/g, ' '), 'вместе в горы');
+    assert.equal((await banner.innerText()).trim().replace(/\s+/g, ' '), 'карта в подарок');
     const pill = banner.locator('.ny-pill');
-    assert.ok(await pill.locator('svg.ny-sky').isVisible());
+    assert.ok(await pill.locator('.ny-card svg.ny-sky').isVisible());
+    assert.match(await pill.locator('.ny-card').evaluate(el => getComputedStyle(el, '::before').backgroundImage),
+        /assets\/card-front\.jpg/);
     const [hit, label, cal] = await Promise.all([banner.boundingBox(), pill.boundingBox(), calendar.boundingBox()]);
     assert.equal(Math.round(hit.height), 44);
-    assert.equal(Math.round(label.height), 34);
+    assert.equal(Math.round(label.height), 36);
+    const above = owner ? stories : page.locator('.rd-head');
+    const top = await above.boundingBox();
+    assert.ok(top.y + top.height <= hit.y && hit.y + hit.height <= (await countdown.boundingBox()).y,
+        'Gift sits between stories (or the greeting) and the countdown');
     assert.ok(label.width < cal.width && label.y + label.height <= cal.y);
     assert.ok(Math.abs(label.x + label.width / 2 - cal.x - cal.width / 2) < 1, 'Centered above calendar');
     assert.ok(await pill.evaluate(el => getComputedStyle(el).whiteSpace === 'nowrap' && el.scrollWidth <= el.clientWidth),
@@ -88,6 +101,12 @@ async function check(browser, owner) {
     await composer.locator('[data-design="letter"]').tap();
     await composer.locator('[data-view] [data-wrap="letter"]').waitFor();
     await close();
+
+    // At midnight the countdown disappears, but the gift still opens in the same spot.
+    await page.clock.setFixedTime(new Date('2027-01-01T00:00:00+03:00'));
+    await countdown.waitFor({ state: 'detached' });
+    await underStories.waitFor();
+    assert.equal(await banner.count(), 1);
     await openRibbon();
     await close();
 
