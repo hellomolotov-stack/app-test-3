@@ -63,7 +63,7 @@ export function createBowMotion(button) {
   const dims=svg.querySelector('#foil-knotLoop')
   if (!tie || !original || !dims) return null
   const defs=add(svg,'defs')
-  const scene=add(svg,'g',{visibility:'hidden',transform:'translate(274 73) rotate(-4) scale(.74)'})
+  const scene=add(svg,'g',{visibility:'hidden',transform:'translate(274 73) rotate(-10) scale(.9)'})
   // These layers all use the design's actual satin, weave and loop paths.
   const bands=add(defs,'g',{id:'ny-fold-bands'})
   const ends=add(defs,'g',{id:'ny-fold-ends'})
