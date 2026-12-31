@@ -55,7 +55,7 @@ const fixtures = {
                 if (req.resourceType() === 'script') return route.fulfill({ contentType: 'application/javascript', body: '' });
                 return route.fulfill({ json: { status: 'ok' } });
             });
-            await page.clock.install({ time: new Date('2026-12-27T20:00:00Z') });
+            await page.clock.install({ time: new Date('2026-12-27T20:01:00Z') });
             await page.goto('https://app-startup.local/?startapp=calendar');
             const card = page.locator('.cf-research');
             const centered = async (active) => {
@@ -84,7 +84,8 @@ const fixtures = {
             } else {
                 await banner.waitFor();
                 assert.equal(await page.locator('#v2TeaserBtn').count(), 0);
-                assert.deepEqual((await banner.locator('b').allTextContents()).slice(0, 2), ['03', '12']);
+                assert.equal(await banner.locator('time').getAttribute('datetime'), '2027-01-01T00:00:00+03:00');
+                assert.deepEqual((await banner.locator('.research-clock b').allTextContents()).slice(0, 2), ['04', '00']);
                 assert.equal(await banner.locator('button b').textContent(), 'с картой интеллигента');
                 assert.ok(await banner.locator('button span').evaluate(el => el.offsetHeight < 45));
                 if (process.env.CALENDAR_SCREENSHOTS) {
@@ -107,10 +108,13 @@ const fixtures = {
             await centered(false);
             assert.deepEqual(writes, [true, false, false]);
             if (width === 320) {
-                await page.clock.setFixedTime(new Date('2026-12-31T08:59:59.500Z'));
+                await page.clock.setFixedTime(new Date('2026-12-31T12:00:00+03:00'));
+                await page.waitForFunction(() => document.querySelector('.research-clock span:nth-child(2) b')?.textContent === '12');
+                assert.deepEqual(await banner.locator('.research-clock b').allTextContents(), ['00', '12', '00', '00']);
+                await page.clock.setFixedTime(new Date('2026-12-31T23:59:59.500+03:00'));
                 await page.waitForFunction(() => document.querySelector('.research-clock span:last-child small')?.textContent === 'секунда');
                 assert.deepEqual(await banner.locator('.research-clock b').allTextContents(), ['00', '00', '00', '01']);
-                await page.clock.setFixedTime(new Date('2026-12-31T09:00:00Z'));
+                await page.clock.setFixedTime(new Date('2027-01-01T00:00:00+03:00'));
                 await banner.waitFor({ state: 'detached' });
                 await centered(false);
             } else if (!ticket) {

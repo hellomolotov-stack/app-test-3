@@ -342,7 +342,8 @@ function pickTeaserPhoto() {
     return teaserPhoto;
 }
 
-const researchRelease = Date.parse('2026-12-31T12:00:00+03:00');
+const researchReleaseIso = '2027-01-01T00:00:00+03:00';
+const researchRelease = Date.parse(researchReleaseIso);
 const researchUnits = [
     ['день', 'дня', 'дней'], ['час', 'часа', 'часов'],
     ['минута', 'минуты', 'минут'], ['секунда', 'секунды', 'секунд'],
@@ -352,7 +353,7 @@ function researchBannerHtml() {
     return `
         <section class="research-release" aria-label="исследование «Человеческий опыт 2026»">
             <div class="research-sky">
-                <div class="research-heading">человеческий опыт<time datetime="2026-12-31T12:00:00+03:00" aria-label="31 декабря в 12:00 по Москве">31 декабря</time></div>
+                <div class="research-heading">человеческий опыт<time datetime="${researchReleaseIso}" aria-label="1 января в 00:00 по Москве">в полночь</time></div>
                 <div class="research-clock" role="timer" aria-live="off">
                     ${researchUnits.map(() => '<span><b></b><small></small></span>').join('')}
                 </div>
@@ -397,10 +398,9 @@ function wireResearchBanner() {
 }
 
 function teaserHtml() {
-    // До конца года не возвращаем заглушку про подготовку хайка после отсчёта.
     const now = Date.now();
-    if (now >= Date.parse('2026-12-27T00:00:00+03:00') && now < Date.parse('2027-01-01T00:00:00+03:00')) {
-        return now < researchRelease ? researchBannerHtml() : '';
+    if (now >= Date.parse('2026-12-27T00:00:00+03:00') && now < researchRelease) {
+        return researchBannerHtml();
     }
     const t = nextTeaser();
     if (!t) return '';
