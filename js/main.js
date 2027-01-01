@@ -619,6 +619,9 @@ function handleDeepLink(startParam) {
     }
     const isGuest = state.userCard.status !== 'active';
     switch (startParam) {
+        case 'research_2026':
+            import('./ui/research-book.js').then(m => m.openResearchBook());
+            break;
         case 'hof':
             // ссылка из поста: t.me/yaltahiking_bot?startapp=hof – плавно к трекеру дыхания, мягкое голубое свечение из-под блока
             log('пришёл к трекеру дыхания по ссылке', isGuest, state.user);

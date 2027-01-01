@@ -395,3 +395,6 @@
   font:500 15px/1.35 var(--ui);color:#f4f8fb;background:#283544;
   text-align:center;box-shadow:0 4px 24px #0003;pointer-events:none
 }
+
+.research-reader .scene[data-mode=home] .hero .hi-title.topic-title{font-size:6.65cqw;line-height:1.04;letter-spacing:-.03em;overflow-wrap:anywhere;text-wrap:pretty}
+.research-reader .volume .prose details button.jumpBack{width:100%;margin:0 0 10px;justify-content:flex-start;min-height:44px}

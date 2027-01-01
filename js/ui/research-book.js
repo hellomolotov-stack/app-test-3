@@ -2,7 +2,7 @@ import { state } from '../state.js';
 import { haptic } from '../utils.js';
 import { showBack, hideBack } from './common.js';
 import { openCardSheet } from './card-sheet.js';
-import { preface, planned, vocation } from './research-content.js';
+import { preface, topics, vocation } from './research-content.js';
 
 const ns = 'http://www.w3.org/2000/svg';
 const paths = {
@@ -43,11 +43,21 @@ function button(act, txt, cls = '', symbol = '') {
 }
 paths.back = 'm15.5 4-8 8 8 8';
 paths.lock = 'M7 10V7a5 5 0 0 1 10 0v3M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM12 14v3';
-const titles = ['самостоятельность и поддержка', 'поиск призвания'];
+const titles = ['самостоятельность и поддержка', 'поиск призвания', ...topics];
+// Keep the existing local bookmark IDs. Only the display order swaps 01 and 02.
+const order = [1, 0, ...topics.map((_, i) => i + 2)];
+const serial = n => index(order.indexOf(n));
 const parts = ['начало', 'личный опыт', 'наша интерпретация', 'чит-код', 'вопрос к себе'];
 const index = (i) => String(i + 1).padStart(2, '0');
 
 function heading(c) {
+    if (c >= 2) {
+        const words = titles[c].replaceAll(' ', ' ').split(' ');
+        const split = Math.max(1, Math.floor(words.length / 2));
+        const title = tag('h1', 'hi-title topic-title', words.slice(0, split).join(' ') + ' ');
+        title.append(tag('em', '', words.slice(split).join(' ')));
+        return title;
+    }
     const h = tag('h1', 'hi-title', c ? 'поиск' : 'самостоятельность');
     h.append(tag('br'), tag('em', '', c ? 'призвания' : 'и поддержка'));
     return h;
@@ -67,7 +77,7 @@ function remembered(key) {
 }
 function updateMark(host, place) {
     if (!host) return;
-    const marked = place === first || (place === 0 && hasCard());
+    const marked = place === first || (order.includes(place) && hasCard());
     host.querySelector('.book-block').classList.toggle('marked-place', marked);
     host.querySelector('[data-flow=launch]').setAttribute(
         'aria-label',
@@ -139,7 +149,7 @@ function fragment(html) {
     return t.content;
 }
 
-async function loadChapter(signal) {
+async function loadChapter(signal, expanded) {
     const initData = window.Telegram?.WebApp?.initData;
     if (!initData) throw new Error('telegram');
     const response = await fetch('/api/me', {
@@ -147,18 +157,18 @@ async function loadChapter(signal) {
         cache: 'no-store',
         signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'research_book', initData }),
+        body: JSON.stringify({ action: 'research_book', initData, expanded }),
     });
     if (response.status === 403) return null;
     if (!response.ok) throw new Error('unavailable');
-    const { pages, questions } = await response.json();
-    if (
-        ![pages, questions].every(
-            (arr) => Array.isArray(arr) && arr.length === 5 && arr.every((v) => typeof v === 'string' && v.trim()),
-        )
-    )
-        throw new Error('chapter');
-    return { pages, questions };
+    const { pages, questions, addition } = await response.json();
+    const list = expanded ? addition : [];
+    if (!Array.isArray(list) || list.length !== (expanded ? topics.length : 0)) throw new Error('incomplete');
+    const result = [{ pages, questions }, vocation, ...list];
+    if (!result.every(item => [item?.pages, item?.questions].every(arr =>
+        Array.isArray(arr) && arr.length === 5 && arr.every(v => typeof v === 'string' && v.trim())
+    ))) throw new Error('chapter');
+    return result;
 }
 
 export function openResearchBook() {
@@ -178,14 +188,25 @@ export function openResearchBook() {
     exit.hidden = !!(telegram?.initData && telegram.BackButton);
     exit.addEventListener('click', leave);
     device.append(exit, volume);
-    const chapters = [null, vocation];
-    const qs = [[], vocation.questions];
+    let chapters = [null, vocation];
+    let qs = [[], vocation.questions];
+    function clearPrivate() {
+        chapters = [null, vocation];
+        qs = [[], vocation.questions];
+    }
     function copy(c, p) {
         const box = tag('div', 'prose');
         box.append(fragment(chapters[c].pages[p]));
         box.querySelectorAll('summary').forEach((el) => {
             el.append(icon('down'));
         });
+        if (p === 4) {
+            box.querySelectorAll('details .n').forEach(label => {
+                const n = order[Number(label.textContent) - 1];
+                if (n === undefined || n === c) return;
+                label.closest('details').append(button('chapter-' + n, 'открыть наблюдение', 'jumpBack', 'book'));
+            });
+        }
         if (p === 3) {
             const save = button('keep-' + c, '', 'keep');
             save.dataset.code = String(c);
@@ -216,14 +237,14 @@ export function openResearchBook() {
         view: 'home',
         page: 0,
         returnTo: 'home',
-        last: pick(v.last, [-1, 0, 1]),
+        last: pick(v.last, [-1, ...order]),
         lastPage: pick(v.lastPage, [0, 1, 2, 3, 4, 5]),
         tone: pick(v.tone, ['night', 'day', 'warm']),
         face: pick(v.face, ['serif', 'ui']),
         size: pick(v.size, [0, -2, -1, 1, 2]),
-        saved: [0, 1].map((j) => v.saved?.[j] === true),
-        recent: [0, 1].map((j) => pick(v.recent?.[j], [-1, 0, 1, 2, 3, 4])),
-        offsets: Array.from({ length: 12 }, (_, j) => Math.max(0, Math.min(1, Number(v.offsets?.[j]) || 0))),
+        saved: titles.map((_, j) => v.saved?.[j] === true),
+        recent: titles.map((_, j) => pick(v.recent?.[j], [-1, 0, 1, 2, 3, 4])),
+        offsets: Array.from({ length: titles.length * 6 }, (_, j) => Math.max(0, Math.min(1, Number(v.offsets?.[j]) || 0))),
     };
     let scene, page, overlay, opener, counter, meter, scrollTimer, request;
     // Статус на главной влияет только на подсказку. Сами страницы всегда запрашиваем у сервера.
@@ -247,8 +268,7 @@ export function openResearchBook() {
         document.removeEventListener('visibilitychange', onVisibility);
         device.remove();
         page = null;
-        chapters[0] = null;
-        qs[0] = [];
+        clearPrivate();
         if (exit.hidden) hideBack();
         const host = document.querySelector('.research-book-host');
         updateMark(host, s.last);
@@ -290,7 +310,7 @@ export function openResearchBook() {
         setTimeout(() => el.remove(), 4500);
         return el;
     }
-    async function authorize() {
+    async function authorize(expanded) {
         if (request) return false;
         device.querySelector('.book-notice')?.remove();
         const ctrl = new AbortController();
@@ -302,19 +322,22 @@ export function openResearchBook() {
             loading = notice('открываем наблюдение…');
         }, 350);
         try {
-            const chapter = await loadChapter(ctrl.signal);
+            const result = await loadChapter(ctrl.signal, expanded);
             if (!device.isConnected || readerKey() !== key || ctrl.signal.aborted) return false;
-            chapters[0] = chapter;
-            qs[0] = chapter?.questions || [];
-            s.member = !!chapter;
-            if (!chapter) {
-                if (s.chapter === 0) {
+            s.member = !!result;
+            if (!result) {
+                clearPrivate();
+                if (s.chapter !== first) {
                     s.chapter = first;
                     s.view = 'home';
                 }
                 draw();
+                return false;
             }
-            return !!chapter;
+            if (expanded) chapters = result;
+            else chapters[0] = result[0];
+            qs = chapters.map(chapter => chapter.questions);
+            return true;
         } catch {
             if (device.isConnected && (!ctrl.signal.aborted || ctrl.signal.reason === 'timeout')) {
                 notice('не удалось загрузить тему. попробуй открыть её ещё раз');
@@ -389,8 +412,8 @@ export function openResearchBook() {
         return b;
     }
     function nextChapter() {
-        if (s.chapter !== s.first) return step('index', 'к оглавлению', 'конец наблюдения');
-        const n = 1 - s.first;
+        const n = order[order.indexOf(s.chapter) + 1];
+        if (n === undefined) return step('index', 'к оглавлению', 'конец наблюдения');
         const b = step(
             'chapter-' + n,
             titles[n],
@@ -415,7 +438,7 @@ export function openResearchBook() {
             col.append(name, facts);
         } else
             col.append(
-                tag('div', 'eyebrow', 'наблюдение ' + (s.chapter === s.first ? '01' : '02')),
+                tag('div', 'eyebrow', 'наблюдение ' + serial(s.chapter)),
                 heading(s.chapter),
                 button('all', 'читать подряд', 'primary', 'book'),
             );
@@ -506,22 +529,17 @@ export function openResearchBook() {
         if (s.view === 'index') {
             page.append(hero(true));
             info.append(tag('h2', 'list-name', 'оглавление'), option('intro', 'вступление'));
-            [s.first, 1 - s.first].forEach((n, order) => {
-                const b = option('chapter-' + n, titles[n], index(order));
+            order.forEach((n, position) => {
+                const b = option('chapter-' + n, titles[n], index(position));
                 if (locked(n)) {
                     b.classList.add('locked');
                     const wrap = tag('span', '', titles[n]);
-                    wrap.append(tag('span', 'gate-note', 'с картой интеллигента'));
-                    b.replaceChildren(tag('span', 'ix', index(order)), wrap, icon('lock'));
+                    if (position === 1) wrap.append(tag('span', 'gate-note', 'с картой интеллигента'));
+                    b.replaceChildren(tag('span', 'ix', index(position)), wrap, icon('lock'));
                 }
                 if (s.chapter === n) b.setAttribute('aria-current', 'true');
                 info.append(b);
             });
-            const details = tag('details'),
-                more = tag('summary', '', 'ещё 14 тем в плане');
-            more.append(icon('down'));
-            details.append(more, fragment(planned));
-            info.append(details);
         } else {
             info.append(tag('h1', '', 'мои чит-коды'));
             if (!hasSaved())
@@ -529,8 +547,8 @@ export function openResearchBook() {
                     tag('p', 'message', 'здесь появятся чит-коды, которые ты сохранишь во время чтения.'),
                     option('code-' + s.chapter, 'к чит-коду этого наблюдения'),
                 );
-            s.saved.forEach((active, n) => {
-                if (!active || !chapters[n]) return;
+            order.forEach(n => {
+                if (!s.saved[n] || !chapters[n] || locked(n)) return;
                 const code = copy(n, 3);
                 code.prepend(tag('div', 'eyebrow', titles[n]));
                 code.append(button('code-' + n, 'к наблюдению', 'jumpBack', 'book'));
@@ -710,11 +728,12 @@ export function openResearchBook() {
             return;
         }
 
-        const restricted = a === 'chapter-0' || a === 'code-0';
-        const wantsSaved = a === 'saved' && s.saved[0] && s.member && !chapters[0];
+        const restricted = (a.startsWith('chapter-') || a.startsWith('code-')) && n !== first;
+        const wantsSaved = a === 'saved' && s.member && s.saved.some((v, i) => v && i !== first);
+        const expanded = wantsSaved ? s.saved.slice(2).some(Boolean) : n >= 2;
         if (restricted || wantsSaved) {
             if (!hasCard() && !s.member) return offer();
-            if (!(await authorize())) {
+            if (!(await authorize(expanded))) {
                 if (!s.member && restricted && device.isConnected) offer();
                 if (!wantsSaved || s.member || !device.isConnected) return;
             }
@@ -763,10 +782,11 @@ export function openResearchBook() {
     }
     draw();
     animate(volume, { transform: 'translateY(25px) scale(.975)', opacity: 0.55 }, 340);
-    if (s.last === 0 && s.member)
-        authorize().then((ok) => {
+    const restore = s.last;
+    if (restore !== first && order.includes(restore) && s.member)
+        authorize(restore >= 2).then((ok) => {
             if (ok && device.isConnected) {
-                s.chapter = 0;
+                s.chapter = restore;
                 s.page = s.lastPage;
                 s.view = 'read';
                 draw();

@@ -154,7 +154,7 @@ module.exports = async (req, res) => {
     }
 
     if (body.action === 'research_book') {
-        return require('../lib/research-book')(user, res, { read, getAccessToken });
+        return require('../lib/research-book')(user, res, { read, getAccessToken, expanded: body.expanded === true });
     }
 
     // Отдельная подписка на выпуск. Ни дата хайка, ни переданный клиентом id здесь не используются.
