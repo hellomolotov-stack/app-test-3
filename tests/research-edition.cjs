@@ -27,10 +27,8 @@ async function request(code) {
     return res.value;
 }
 (async () => {
-    process.env.VERCEL_ENV = 'production';
-    const res = response();
-    await edition.install({ proof: 'a'.repeat(64), text: 'wrong' }, res, services);
-    assert.equal(res.code, 403);
+    assert.deepEqual(Object.keys(edition), ['readEdition']);
+    await assert.rejects(edition.readEdition(async () => null, 'fixture'));
     await assert.rejects(edition.readEdition(async () => 'wrong revision', 'fixture'));
     let reads = 0;
     edition.readEdition = async () => { reads++; return addition; };
