@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>пробная запись</title>
+<style>
+body{background:#f6f5ee;color:#192f27;font:17px system-ui;margin:9vw auto;padding:0 6vw;max-width:470px}
+header{border-bottom:1px solid;padding-bottom:18px}h1{font:normal 48px/1 Georgia;margin:64px 0 16px}
+small{display:block;line-height:1.55}button{background:#214935;color:white;border:0;border-radius:14px;width:100%;padding:17px;font:inherit;margin-top:12px}
+button:disabled{opacity:.5}#refresh{background:transparent;color:inherit}p{margin-top:42px}
+</style>
+<header>хайкинг интеллигенция · тест</header>
+<h1>Царская тропа</h1>
+<small>пробная запись · одно место<br>без оплаты и брони на настоящий хайк</small>
+<p id="info" role="status">проверяем место…</p>
+<button id="book" disabled>записаться</button><button id="refresh">обновить</button>
+<script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+<script>
+const app=window.Telegram?.WebApp;
+const book=document.querySelector('#book'), refresh=document.querySelector('#refresh'), info=document.querySelector('#info');
+let mine=false;
+async function run(action){
+  book.disabled=refresh.disabled=true;
+  const start=performance.now();
+  let timer;
+  try {
+    if(!app?.Serverless?.call || !app.initData){
+      info.textContent='открой приложение через тестового бота в обновлённом Telegram';
+      return;
+    }
+    const result=await new Promise((resolve,reject)=>{
+      timer=setTimeout(()=>reject(Error()),12000);
+      app.Serverless.call('booking',{action},(error,data)=>error?reject(error):resolve(data));
+    });
+    mine=result.mine;
+    info.textContent=(mine?'ты записан':result.free?'место свободно':'место занято')+' · '+Math.round(performance.now()-start)+' мс';
+    book.textContent=mine?'отменить запись':'записаться';
+    book.disabled=!mine&&!result.free;
+  }catch{
+    info.textContent='статус неизвестен. нажми «обновить», чтобы проверить запись';
+  }finally{clearTimeout(timer);refresh.disabled=false}
+}
+book.onclick=()=>run(mine?'leave':'join');
+refresh.onclick=()=>run('status');
+app?.ready();
+run('status');
+</script></html>
