@@ -17,14 +17,13 @@ const fixtures = {
             const hikes = { ...fixtures };
             if (!ticket) delete hikes['2027-01-03'];
             const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
-            const errors = [], writes = [];
-            let on = false, fail = false;
+            const errors = [], subscriptions = [];
             page.setDefaultTimeout(16000);
             page.on('pageerror', e => errors.push(e.message));
             await page.addInitScript(({ hikes, member, ticket }) => {
                 const values = { hikes, 'members/123': member ? { user_id: 123, card_image_url: '/assets/card-front.jpg' } : null, 'userRegistrations/123': ticket ? { '2027-01-03': true } : {} };
                 const user = { id: 123, first_name: 'Аня', allows_write_to_pm: true };
-                window.Telegram = { WebApp: { initData: 'test-only', initDataUnsafe: { user, start_param: 'calendar' }, platform: 'tdesktop',
+                window.Telegram = { WebApp: { initData: 'test-only', initDataUnsafe: { user, start_param: new URLSearchParams(location.search).get('startapp') || '' }, platform: 'tdesktop',
                     expand() {}, onEvent() {}, offEvent() {}, disableVerticalSwipes() {},
                     BackButton: { hide() {}, show() {}, onClick() {}, offClick() {} },
                     HapticFeedback: { impactOccurred() {}, selectionChanged() {} } } };
@@ -35,17 +34,16 @@ const fixtures = {
             }, { hikes, member, ticket });
             await page.route('**/*', async route => {
                 const req = route.request(), u = new URL(req.url());
-                if (req.postData()?.includes('hikeWaitlist')) writes.push(req.postData());
+                if (req.postData()?.includes('hikeWaitlist')) subscriptions.push('hike');
                 if (u.origin === 'https://app-startup.local') {
                     if (u.pathname === '/api/hikes') return route.fulfill({ json: hikes });
-                    if (u.pathname === '/api/me' && req.postData()?.includes('research_2026')) {
-                        const body = req.postDataJSON();
-                        if (typeof body.on === 'boolean') {
-                            writes.push(body.on);
-                            if (fail) return route.fulfill({ status: 502, json: {} });
-                            on = body.on;
-                        }
-                        return route.fulfill({ json: { on } });
+                    if (u.pathname === '/api/me' && req.postData()?.includes('"research_2026"')) subscriptions.push('research');
+                    if (u.pathname === '/api/me' && req.postData()?.includes('"research_book"')) {
+                        if (!member) return route.fulfill({ status: 403, json: { error: 'card required' } });
+                        return route.fulfill({ json: {
+                            questions: Array.from({ length: 5 }, (_, i) => `вопрос ${i + 1}?`),
+                            pages: Array.from({ length: 5 }, (_, i) => `<p>страница ${i + 1}</p>`),
+                        } });
                     }
                     if (u.pathname === '/api/me') return route.fulfill({ json: { uid: '123', card: { status: member ? 'active' : 'inactive', hikes: 0, cardUrl: member ? '/assets/card-front.jpg' : '' }, regs: ticket ? { '2027-01-03': true } : {}, notes: [], stories: [], collections: {}, people: [], links: [], stats: {} } });
                     if (u.pathname.startsWith('/api/')) return route.fulfill({ json: { metrics: { hikes: 34, kilometers: 420, locations: 20, meetings: 120 }, going: {}, collections: {}, created: 0 } });
@@ -58,72 +56,75 @@ const fixtures = {
             await page.clock.install({ time: new Date('2026-12-27T20:01:00Z') });
             await page.goto('https://app-startup.local/?startapp=calendar');
             const card = page.locator('.cf-research');
-            const centered = async (active) => {
-                await page.locator('.cf-print.is-on').waitFor();
-                assert.equal(await page.locator('.cf-print.is-on').textContent(), '🔎');
-                await page.locator(`.cf-research[aria-pressed="${active}"]:enabled`).waitFor();
-                await page.waitForFunction(() => {
-                    const r = document.querySelector('.cf-research')?.getBoundingClientRect();
-                    return r && Math.abs(r.left + r.width / 2 - innerWidth / 2) < 1 && Math.abs(r.width - 200) < 0.2;
-                });
-                assert.equal(await card.count(), 1);
-                assert.equal(await card.getAttribute('data-date'), null);
-            };
-            await centered(false).catch(async error => {
-                console.error(width, await card.allTextContents(), writes, errors);
-                throw error;
+            const cover = page.locator('.research-book-host [data-flow="launch"]');
+            const reader = page.locator('.research-reader');
+            const night = reader.locator('article.volume[data-tone="night"]');
+            await page.locator('.cf-print.is-on').waitFor();
+            assert.equal(await page.locator('.cf-print.is-on').textContent(), '🔎');
+            await page.waitForFunction(() => {
+                const r = document.querySelector('.cf-research')?.getBoundingClientRect();
+                return r && Math.abs(r.left + r.width / 2 - innerWidth / 2) < 1 && Math.abs(r.width - 200) < 0.2;
             });
+            assert.equal(await card.count(), 1);
+            assert.equal(await card.getAttribute('data-date'), null);
+            assert.equal(await card.getAttribute('aria-pressed'), null);
+            assert.equal(await card.locator('.cf-tlab').textContent(), 'открыть');
+            assert.equal(await card.locator('.cf-sw').count(), 0);
             await page.waitForFunction(() => {
                 const r = document.getElementById('calendarContainer')?.getBoundingClientRect();
                 return r && !!window._keepTarget && Math.abs(r.top + r.height / 2 - innerHeight / 2) < 3;
             });
-            const banner = page.locator('.research-release');
+            await cover.waitFor();
+            assert.equal(await cover.count(), 1);
+            assert.equal(await page.locator('.research-release, .research-clock').count(), 0);
             if (ticket) {
                 await page.locator('.rd-pass-open[data-ticket="2027-01-03"]').waitFor();
-                assert.equal(await banner.count(), 0);
             } else {
-                await banner.waitFor();
-                assert.equal(await page.locator('#v2TeaserBtn').count(), 0);
-                assert.equal(await banner.locator('time').getAttribute('datetime'), '2027-01-01T00:00:00+03:00');
-                assert.deepEqual((await banner.locator('.research-clock b').allTextContents()).slice(0, 2), ['04', '00']);
-                assert.equal(await banner.locator('button b').textContent(), 'с картой интеллигента');
-                assert.ok(await banner.locator('button span').evaluate(el => el.offsetHeight < 45));
-                if (process.env.CALENDAR_SCREENSHOTS) {
-                    await banner.screenshot({ path: path.join(process.env.CALENDAR_SCREENSHOTS, 'banner-' + width + '.png') });
-                }
+                await page.locator('#v2TeaserBtn[data-date="2027-01-10"]').waitFor();
             }
-            assert.deepEqual(writes, []);
             if (process.env.CALENDAR_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.CALENDAR_SCREENSHOTS, 'research-' + width + '.png') });
             await card.tap();
-            await centered(true);
-            assert.deepEqual(writes, [true]);
-            await page.reload();
-            await centered(true);
-            fail = true;
-            await card.tap();
-            await page.locator('.ef-toast').filter({ hasText: 'не удалось' }).waitFor();
-            await centered(true);
-            fail = false;
-            await card.tap();
-            await centered(false);
-            assert.deepEqual(writes, [true, false, false]);
-            if (width === 320) {
-                await page.clock.setFixedTime(new Date('2026-12-31T12:00:00+03:00'));
-                await page.waitForFunction(() => document.querySelector('.research-clock span:nth-child(2) b')?.textContent === '12');
-                assert.deepEqual(await banner.locator('.research-clock b').allTextContents(), ['00', '12', '00', '00']);
-                await page.clock.setFixedTime(new Date('2026-12-31T23:59:59.500+03:00'));
-                await page.waitForFunction(() => document.querySelector('.research-clock span:last-child small')?.textContent === 'секунда');
-                assert.deepEqual(await banner.locator('.research-clock b').allTextContents(), ['00', '00', '00', '01']);
-                await page.clock.setFixedTime(new Date('2027-01-01T00:00:00+03:00'));
-                await banner.waitFor({ state: 'detached' });
-                await centered(false);
-            } else if (!ticket) {
-                await banner.locator('button').tap();
-                await page.locator(member ? '.pv-wallet' : '.cs-sheet').waitFor();
+            await night.waitFor();
+            assert.equal(await reader.count(), 1);
+
+            // Opening a fresh home after the old release deadline must still show a working book.
+            await page.clock.setFixedTime(new Date('2027-01-01T00:00:00+03:00'));
+            await page.goto('https://app-startup.local/');
+            await page.locator('html.app-ready .research-book-host').waitFor();
+            assert.equal(await cover.count(), 1);
+            if (process.env.CALENDAR_SCREENSHOTS) await cover.screenshot({ path: path.join(process.env.CALENDAR_SCREENSHOTS, 'book-' + width + '.png') });
+            await cover.tap();
+            await night.waitFor();
+            assert.equal(await reader.count(), 1);
+            await reader.locator('[data-a="all"]').tap();
+            const leaves = reader.locator('.page .leaf');
+            await leaves.first().waitFor();
+            assert.equal(await leaves.count(), 5, 'The full first chapter is open to everyone');
+            await reader.locator('[data-a="chapter-0"]').tap();
+            const chapter = reader.locator('.scene[data-chapter="0"]');
+            if (member) {
+                await chapter.waitFor();
+                const questions = chapter.locator('.question-row');
+                assert.equal(await questions.count(), 5);
+                assert.match(await questions.first().textContent(), /вопрос\s+1\?/);
+                assert.equal(await page.locator('.cs-overlay').count(), 0);
+            } else {
+                const sheet = page.locator('.cs-overlay');
+                await sheet.waitFor();
+                assert.equal(await chapter.count(), 0);
+                await sheet.locator('.cs-grab').tap();
+                await sheet.waitFor({ state: 'detached' });
+                if (!await reader.count()) await cover.tap();
             }
+            await reader.locator('[data-a="settings"]').tap();
+            await reader.locator('[data-a="day"]').tap();
+            await reader.locator('article.volume[data-tone="day"]').waitFor();
+            await reader.locator('[data-a="close"]').tap();
+            assert.equal(await reader.locator('article.volume').getAttribute('data-tone'), 'day');
+            assert.deepEqual(subscriptions, [], 'Reading must not access either waitlist');
             assert.deepEqual(errors, []);
             await page.close();
         }
-        console.log('Research calendar, guest and member with ticket: PASS');
+        console.log('Research book, guest and member chapters, reader settings: PASS');
     } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

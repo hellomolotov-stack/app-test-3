@@ -153,6 +153,10 @@ module.exports = async (req, res) => {
         return require('../lib/gift-presentation')(user, body, res, { DB, read, getAccessToken });
     }
 
+    if (body.action === 'research_book') {
+        return require('../lib/research-book')(user, res, { read, getAccessToken });
+    }
+
     // Отдельная подписка на выпуск. Ни дата хайка, ни переданный клиентом id здесь не используются.
     if (body.action === 'research_2026') {
         if (body.on !== undefined && typeof body.on !== 'boolean') return res.status(400).json({ error: 'bad state' });

@@ -184,6 +184,9 @@ async function bundleApp(localImages = {}) {
     const css = fs.readFileSync(path.join(outputDir, 'style.css'));
     const cssVersion = crypto.createHash('sha256').update(css).digest('hex').slice(0, 16);
     html = html.replace(/style\.css\?v=[^"'\s>]+/g, `style.css?v=${cssVersion}`);
+    const bookCss = fs.readFileSync(path.join(outputDir, 'assets/research/book.css'));
+    const bookUrl = 'assets/research/book.css?v=' + crypto.createHash('sha256').update(bookCss).digest('hex').slice(0, 16);
+    html = html.replace('assets/research/book.css?v=1', bookUrl);
     fs.writeFileSync(htmlPath, html, 'utf8');
     const workerTemplate = fs.readFileSync('sw.js', 'utf8');
     const cssUrl = html.match(/href="(style\.css[^" ]*)"/)?.[1] || 'style.css';
@@ -193,7 +196,7 @@ async function bundleApp(localImages = {}) {
     if (!calendar) throw new Error('нет модуля календаря');
     eagerSet.add(calendar);
     walk(calendar);
-    const shell = ['/index.html', `/${cssUrl}`, `/${rel(entry)}`, ...[...eagerSet].map(file => `/${rel(file)}`), '/assets/card-front.jpg', '/assets/card-grey.png', '/assets/logo-hiking.png'];
+    const shell = ['/index.html', '/' + bookUrl, '/assets/human-experience-2026.webp', `/${cssUrl}`, `/${rel(entry)}`, ...[...eagerSet].map(file => `/${rel(file)}`), '/assets/card-front.jpg', '/assets/card-grey.png', '/assets/logo-hiking.png'];
     const version = crypto.createHash('sha256').update(html).update(css).update(workerTemplate).update(JSON.stringify(shell)).digest('hex').slice(0, 16);
     const worker = workerTemplate.replace("const CACHE_NAME = 'club-shell-dev';", `const CACHE_NAME = 'club-shell-${version}';`)
         .replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(shell)};`);

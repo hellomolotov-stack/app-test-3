@@ -1,0 +1,775 @@
+import { state } from '../state.js';
+import { haptic } from '../utils.js';
+import { showBack, hideBack } from './common.js';
+import { openCardSheet } from './card-sheet.js';
+import { preface, planned, vocation } from './research-content.js';
+
+const ns = 'http://www.w3.org/2000/svg';
+const paths = {
+    menu: 'M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1',
+    mark: 'M6 3h12a1 1 0 0 1 1 1v17l-7-4.4L5 21V4a1 1 0 0 1 1-1Z',
+    right: 'M4 12h16m-7-7 7 7-7 7',
+    left: 'M20 12H4m7-7-7 7 7 7',
+    down: 'm5 9 7 7 7-7',
+    up: 'm5 15 7-7 7 7',
+    plus: 'M5 12h14M12 5v14',
+    minus: 'M5 12h14',
+    yes: 'm4 12 5 5L20 6',
+    close: 'M5 5l14 14M19 5 5 19',
+    next: 'm9 5 7 7-7 7',
+    book: 'M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14',
+};
+function icon(k) {
+    const s = document.createElementNS(ns, 'svg'),
+        p = document.createElementNS(ns, 'path');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    p.setAttribute('d', paths[k]);
+    s.append(p);
+    return s;
+}
+function tag(type, cls = '', txt = '') {
+    const e = document.createElement(type);
+    e.className = cls;
+    e.textContent = txt;
+    return e;
+}
+function button(act, txt, cls = '', symbol = '') {
+    const e = tag('button', cls, txt);
+    e.type = 'button';
+    e.dataset.a = act;
+    if (symbol) e.prepend(icon(symbol));
+    return e;
+}
+paths.back = 'm15.5 4-8 8 8 8';
+paths.lock = 'M7 10V7a5 5 0 0 1 10 0v3M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM12 14v3';
+const titles = ['самостоятельность и поддержка', 'поиск призвания'];
+const parts = ['начало', 'личный опыт', 'наша интерпретация', 'чит-код', 'вопрос к себе'];
+const index = (i) => String(i + 1).padStart(2, '0');
+
+function heading(c) {
+    const h = tag('h1', 'hi-title', c ? 'поиск' : 'самостоятельность');
+    h.append(tag('br'), tag('em', '', c ? 'призвания' : 'и поддержка'));
+    return h;
+}
+
+// Индексы из рукописи: 1 — «поиск призвания», 0 — «самостоятельность и поддержка».
+const first = 1;
+const hasCard = () => state.userCard?.status === 'active';
+const readerKey = () =>
+    'hi-book-2026:' + (window.Telegram?.WebApp?.initDataUnsafe?.user?.id || state.user?.id || 'guest');
+function remembered(key) {
+    try {
+        return JSON.parse(localStorage.getItem(key)) || {};
+    } catch {
+        return {};
+    }
+}
+function updateMark(host, place) {
+    if (!host) return;
+    const marked = place === first || (place === 0 && hasCard());
+    host.querySelector('.book-block').classList.toggle('marked-place', marked);
+    host.querySelector('[data-flow=launch]').setAttribute(
+        'aria-label',
+        'Открыть книгу «Человеческий опыт. 2026»' + (marked ? ' и продолжить чтение «' + titles[place] + '»' : ''),
+    );
+}
+function offer() {
+    openCardSheet({ source: 'человеческий опыт 2026', allowTicket: false });
+}
+export function researchBookHtml() {
+    return `<div class="research-book-host" data-role="${hasCard() ? 'member' : 'guest'}">
+<section class="book-block" aria-label="исследование клуба">
+    <button type="button" class="hardback" data-flow="launch" aria-label="Открыть книгу «Человеческий опыт. 2026»">
+      <span class="bound-volume" aria-hidden="true">
+        <span class="backboard"></span>
+        <span class="leaves"></span>
+        <span class="bookmark"></span>
+        <span class="frontboard">
+          <span class="printed-art"></span>
+          <span class="fibre"></span>
+          <span class="hinge"></span>
+          <span class="publisher"></span>
+          <span class="start-reading"><span data-symbol="book"></span>Открыть</span>
+        </span>
+      </span>
+    </button>
+    <div class="access-line for-guest">
+      <span>первая тема бесплатно</span><i aria-hidden="true"></i>
+      <button type="button" class="more-link" data-flow="get-card">всё с картой<span data-symbol="next"></span></button>
+    </div>
+  </section>
+ </div>`;
+}
+
+export function wireResearchBook() {
+    const host = document.querySelector('.research-book-host');
+    if (!host || host.dataset.wired) return;
+    host.dataset.wired = '1';
+    host.querySelectorAll('[data-symbol]').forEach((el) => el.append(icon(el.dataset.symbol)));
+    updateMark(host, remembered(readerKey()).last);
+    host.querySelector('[data-flow="launch"]').addEventListener('click', openResearchBook);
+    host.querySelector('[data-flow="get-card"]').addEventListener('click', offer);
+}
+
+// Все тексты — редакционные фрагменты. Из закрытой ветки принимаем только книжную разметку.
+function fragment(html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    for (const el of t.content.querySelectorAll('*')) {
+        if (!el.matches('div,span,p,h1,h2,h3,b,em,mark,details,summary,a,ol,li')) {
+            el.remove();
+            continue;
+        }
+        for (const attr of Array.from(el.attributes)) {
+            if (attr.name === 'class' || (el.tagName === 'OL' && attr.name === 'start')) continue;
+            if (
+                el.tagName === 'A' &&
+                attr.name === 'href' &&
+                /^https:\/\/(doi\.org|pubmed\.ncbi\.nlm\.nih\.gov)\//.test(attr.value)
+            )
+                continue;
+            el.removeAttribute(attr.name);
+        }
+        if (el.tagName === 'A') {
+            el.target = '_blank';
+            el.rel = 'noopener noreferrer';
+        }
+    }
+    return t.content;
+}
+
+async function loadChapter(signal) {
+    const initData = window.Telegram?.WebApp?.initData;
+    if (!initData) throw new Error('telegram');
+    const response = await fetch('/api/me', {
+        method: 'POST',
+        cache: 'no-store',
+        signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'research_book', initData }),
+    });
+    if (response.status === 403) return null;
+    if (!response.ok) throw new Error('unavailable');
+    const { pages, questions } = await response.json();
+    if (
+        ![pages, questions].every(
+            (arr) => Array.isArray(arr) && arr.length === 5 && arr.every((v) => typeof v === 'string' && v.trim()),
+        )
+    )
+        throw new Error('chapter');
+    return { pages, questions };
+}
+
+export function openResearchBook() {
+    if (document.querySelector('.research-reader')) return;
+    haptic();
+    const key = readerKey(),
+        origin = document.activeElement;
+    const device = tag('div', 'research-reader');
+    device.setAttribute('role', 'dialog');
+    device.setAttribute('aria-modal', 'true');
+    device.setAttribute('aria-label', 'человеческий опыт. 2026');
+    const volume = tag('article', 'volume');
+    volume.tabIndex = -1;
+    const telegram = window.Telegram?.WebApp;
+    const exit = button('exit', '', 'research-exit', 'close');
+    exit.setAttribute('aria-label', 'закрыть книгу');
+    exit.hidden = !!(telegram?.initData && telegram.BackButton);
+    exit.addEventListener('click', leave);
+    device.append(exit, volume);
+    const chapters = [null, vocation];
+    const qs = [[], vocation.questions];
+    function copy(c, p) {
+        const box = tag('div', 'prose');
+        box.append(fragment(chapters[c].pages[p]));
+        box.querySelectorAll('summary').forEach((el) => {
+            el.append(icon('down'));
+        });
+        if (p === 3) {
+            const save = button('keep-' + c, '', 'keep');
+            save.dataset.code = String(c);
+            (box.querySelector('.take') || box).append(save);
+        }
+
+        return box;
+    }
+    const reduce = matchMedia('(prefers-reduced-motion:reduce)');
+    const named = (el, name) => {
+        el.setAttribute('aria-label', name);
+        return el;
+    };
+    function animate(el, from, ms = 260) {
+        if (!reduce.matches && el.animate)
+            el.animate([from, { opacity: 1, transform: 'none' }], {
+                duration: ms,
+                easing: 'cubic-bezier(.2,.76,.2,1)',
+            });
+    }
+
+    const pick = (val, options) => (options.includes(val) ? val : options[0]);
+    const v = remembered(key);
+    const s = {
+        first,
+        chapter: first,
+        member: hasCard(),
+        view: 'home',
+        page: 0,
+        returnTo: 'home',
+        last: pick(v.last, [-1, 0, 1]),
+        lastPage: pick(v.lastPage, [0, 1, 2, 3, 4, 5]),
+        tone: pick(v.tone, ['night', 'day', 'warm']),
+        face: pick(v.face, ['serif', 'ui']),
+        size: pick(v.size, [0, -2, -1, 1, 2]),
+        saved: [0, 1].map((j) => v.saved?.[j] === true),
+        recent: [0, 1].map((j) => pick(v.recent?.[j], [-1, 0, 1, 2, 3, 4])),
+        offsets: Array.from({ length: 12 }, (_, j) => Math.max(0, Math.min(1, Number(v.offsets?.[j]) || 0))),
+    };
+    let scene, page, overlay, opener, counter, meter, scrollTimer, request;
+    // Статус на главной влияет только на подсказку. Сами страницы всегда запрашиваем у сервера.
+    const locked = (n) => n !== first && !s.member;
+    const hasSaved = () => s.saved.some((saved, n) => saved && !locked(n));
+    function save() {
+        const { last, lastPage, tone, face, size, saved, recent, offsets } = s;
+        try {
+            localStorage.setItem(
+                key,
+                JSON.stringify({ last, lastPage, tone, face, size, saved, recent, offsets }),
+            );
+        } catch {}
+    }
+    function leave() {
+        record();
+        save();
+        clearTimeout(scrollTimer);
+        request?.abort();
+        window.removeEventListener('pagehide', leave);
+        document.removeEventListener('visibilitychange', onVisibility);
+        device.remove();
+        page = null;
+        chapters[0] = null;
+        qs[0] = [];
+        if (exit.hidden) hideBack();
+        const host = document.querySelector('.research-book-host');
+        updateMark(host, s.last);
+        const target =
+            origin?.isConnected && origin !== document.body ? origin : host?.querySelector('[data-flow=launch]');
+        target?.focus({ preventScroll: true });
+    }
+    function back() {
+        const sheet = document.querySelector('.cs-overlay');
+        if (sheet) {
+            sheet.querySelector('.cs-grab')?.click();
+            return;
+        }
+        if (overlay) return dismiss();
+        if (request) {
+            request.abort();
+            return;
+        }
+        if (s.view === 'home') return leave();
+        record();
+        if (s.view === 'index' || s.view === 'saved') s.view = s.returnTo;
+        else s.view = s.view === 'intro' ? 'index' : 'home';
+        draw(-1);
+        save();
+    }
+    function onVisibility() {
+        if (document.hidden) {
+            record();
+            save();
+            // Не переносим закрытую главу между сеансами и аккаунтами.
+            if (chapters[0] || request) leave();
+        } else if (readerKey() !== key) leave();
+    }
+    function notice(message) {
+        const el = tag('div', 'book-notice', message);
+        el.setAttribute('role', 'status');
+        device.querySelector('.book-notice')?.remove();
+        device.append(el);
+        setTimeout(() => el.remove(), 4500);
+        return el;
+    }
+    async function authorize() {
+        if (request) return false;
+        device.querySelector('.book-notice')?.remove();
+        const ctrl = new AbortController();
+        request = ctrl;
+        const timeout = setTimeout(() => ctrl.abort('timeout'), 14000);
+        volume.setAttribute('aria-busy', 'true');
+        let loading;
+        const timer = setTimeout(() => {
+            loading = notice('открываем наблюдение…');
+        }, 350);
+        try {
+            const chapter = await loadChapter(ctrl.signal);
+            if (!device.isConnected || readerKey() !== key || ctrl.signal.aborted) return false;
+            chapters[0] = chapter;
+            qs[0] = chapter?.questions || [];
+            s.member = !!chapter;
+            if (!chapter) {
+                if (s.chapter === 0) {
+                    s.chapter = first;
+                    s.view = 'home';
+                }
+                draw();
+            }
+            return !!chapter;
+        } catch {
+            if (device.isConnected && (!ctrl.signal.aborted || ctrl.signal.reason === 'timeout')) {
+                notice('не удалось загрузить тему. попробуй открыть её ещё раз');
+            }
+            return false;
+        } finally {
+            clearTimeout(timer);
+            clearTimeout(timeout);
+            loading?.remove();
+            volume.removeAttribute('aria-busy');
+            request = null;
+        }
+    }
+    function style() {
+        volume.dataset.tone = s.tone;
+        volume.dataset.face = s.face;
+        volume.style.setProperty('--font-step', [-2, -1, 0, 2, 4][s.size + 2] + 'px');
+        device.dataset.theme = s.tone;
+        const top = s.view === 'home' || s.view === 'index';
+        device.style.setProperty(
+            '--reader-top',
+            (top
+                ? { day: '#d1e7f8', warm: '#f1dfc3', night: '#223b55' }
+                : { day: '#fdfdfc', warm: '#f7f0df', night: '#14191f' })[s.tone],
+        );
+    }
+    function aa() {
+        const b = named(button('settings', '', 'aa'), 'настройки чтения');
+        b.append(tag('span', '', 'А'), tag('span', '', 'А'));
+        b.setAttribute('aria-haspopup', 'dialog');
+        return b;
+    }
+    function head() {
+        const h = tag('header', 'bar'),
+            toIndex = button('index', 'оглавление', '', 'menu');
+        const saved = named(button('saved', s.view === 'read' ? '' : 'мои чит-коды', '', 'mark'), 'мои чит-коды');
+        const back = (act, title) => button(act, title, 'nav-left', 'back');
+        if (s.view === 'home') h.append(toIndex, saved);
+        if (s.view === 'read') {
+            const tools = tag('div', 'tools');
+            tools.append(aa(), saved);
+            counter = tag('span', 'counter');
+            counter.setAttribute('aria-live', 'polite');
+            h.append(back('home', 'к вопросам'), counter, tools);
+        }
+        if (s.view === 'index' || s.view === 'saved') {
+            h.append(
+                back('resume', s.returnTo === 'home' ? 'к вопросам' : 'к чтению'),
+                s.view === 'index' ? saved : toIndex,
+            );
+        }
+        if (s.view === 'intro') h.append(back('index', 'оглавление'), aa());
+        return h;
+    }
+    function paintSaves() {
+        scene.querySelectorAll('[data-code]').forEach((b) => {
+            const active = s.saved[Number(b.dataset.code)];
+            b.setAttribute('aria-pressed', String(active));
+            b.replaceChildren(
+                icon(active ? 'yes' : 'mark'),
+                active ? (s.view === 'saved' ? 'убрать из коллекции' : 'чит-код сохранён') : 'сохранить чит-код',
+            );
+            named(b, active ? 'убрать из коллекции' : 'сохранить чит-код');
+        });
+        scene.querySelector('[data-a="saved"]')?.classList.toggle('marked', hasSaved());
+    }
+    function step(action, name, subtitle) {
+        const b = button(action, '', 'step'),
+            t = tag('span', '', name);
+        t.prepend(tag('small', '', subtitle));
+        b.append(t, icon('right'));
+        return b;
+    }
+    function nextChapter() {
+        if (s.chapter !== s.first) return step('index', 'к оглавлению', 'конец наблюдения');
+        const n = 1 - s.first;
+        const b = step(
+            'chapter-' + n,
+            titles[n],
+            locked(n) ? 'дальше с картой интеллигента' : 'следующее наблюдение',
+        );
+        if (locked(n)) {
+            b.classList.add('locked');
+            b.lastChild.replaceWith(icon('lock'));
+        }
+        return b;
+    }
+    function hero(toc = false) {
+        const section = tag('section', 'hero'),
+            col = tag('div');
+        const jacket = named(button('cover', '', 'jacket'), 'рассмотреть обложку');
+        jacket.setAttribute('aria-haspopup', 'dialog');
+        if (toc) {
+            const name = tag('h1', 'hi-title', 'человеческий');
+            name.append(tag('br'), tag('em', '', 'опыт. 2026'));
+            const facts = tag('div', 'facts', '12 мастермайндов');
+            facts.append(tag('span', '', '5 часов 11 минут записей'));
+            col.append(name, facts);
+        } else
+            col.append(
+                tag('div', 'eyebrow', 'наблюдение ' + (s.chapter === s.first ? '01' : '02')),
+                heading(s.chapter),
+                button('all', 'читать подряд', 'primary', 'book'),
+            );
+        section.append(jacket, col);
+        return section;
+    }
+    function home() {
+        const h = tag('div', 'question-head');
+        h.append(tag('h2', '', '5 вопросов'), aa());
+        const rows = tag('nav', 'questions');
+        qs[s.chapter].forEach((title, n) => {
+            const b = button('open-' + n, '', 'question-row');
+            if (n === s.recent[s.chapter]) {
+                b.classList.add('current');
+                b.setAttribute('aria-current', 'step');
+                named(b, 'продолжить чтение. ' + title);
+            }
+            b.append(tag('span', 'num', index(n)), tag('span', 'qname', title), icon('next'));
+            rows.append(b);
+        });
+        const f = tag('footer', 'finish');
+        f.append(nextChapter());
+        page.append(hero(), h, rows, f);
+    }
+    function progress(n) {
+        s.recent[s.chapter] = n;
+        if (counter.dataset.step === String(n)) return;
+        counter.dataset.step = String(n);
+        counter.textContent = n + 1 + ' из 5';
+        Array.from(meter.children).forEach((el, i) => (el.className = i === n ? 'active' : i < n ? 'past' : ''));
+    }
+    const slot = () => 6 * s.chapter + s.page;
+    function record() {
+        if (s.view !== 'read') return;
+        const max = page.scrollHeight - page.clientHeight;
+        s.offsets[slot()] =
+            max > 0 ? Math.max(0, Math.min(1, Math.round((10000 * page.scrollTop) / max) / 10000)) : 0;
+        if (s.page === 5) {
+            const y = page.getBoundingClientRect().top + 54;
+            let n = 0;
+            page.querySelectorAll('.leaf').forEach((leaf, i) => {
+                if (leaf.getBoundingClientRect().top <= y) n = i;
+            });
+            if (max > 0 && page.scrollTop >= max - 2) n = 4;
+            progress(n);
+        }
+    }
+    function reading() {
+        s.last = s.chapter;
+        s.lastPage = s.page;
+        meter = tag('div', 'hairline');
+        meter.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < 5; i++) meter.append(tag('span'));
+        scene.insertBefore(meter, page);
+        const row = tag('footer', 'navrow'),
+            p = s.page;
+        qs[s.chapter].forEach((question, i) => {
+            if (p !== 5 && i !== p) return;
+            const leaf = tag('section', 'leaf');
+            leaf.append(tag('div', 'eyebrow', parts[i]), tag('h2', 'prompt', question), copy(s.chapter, i));
+            page.append(leaf);
+        });
+        if (p > 0 && p < 5) row.append(named(button('open-' + (p - 1), '', 'prev', 'left'), 'предыдущий вопрос'));
+        row.append(p < 4 ? step('open-' + (p + 1), qs[s.chapter][p + 1], 'следующий вопрос') : nextChapter());
+        if (p === 5) page.append(row);
+        else scene.append(row);
+        progress(p === 5 ? 0 : p);
+    }
+    function option(act, title, n = '') {
+        const b = button(act, title, 'index-row');
+        if (n) b.prepend(tag('span', 'ix', n));
+        b.append(icon('next'));
+        return b;
+    }
+    function appendix() {
+        if (s.view === 'intro') {
+            const content = fragment(preface),
+                title = content.querySelector('h1');
+            const section = tag('section', 'leaf');
+            title.className = 'preface';
+            section.append(tag('div', 'eyebrow', 'вступление'), title, content.querySelector('.prose'));
+            const bar = tag('footer', 'navrow');
+            bar.append(step('chapter-' + s.first, titles[s.first], 'первое наблюдение'));
+            page.append(section, bar);
+            return;
+        }
+        const info = tag('section', 'aux');
+        if (s.view === 'index') {
+            page.append(hero(true));
+            info.append(tag('h2', 'list-name', 'оглавление'), option('intro', 'вступление'));
+            [s.first, 1 - s.first].forEach((n, order) => {
+                const b = option('chapter-' + n, titles[n], index(order));
+                if (locked(n)) {
+                    b.classList.add('locked');
+                    const wrap = tag('span', '', titles[n]);
+                    wrap.append(tag('span', 'gate-note', 'с картой интеллигента'));
+                    b.replaceChildren(tag('span', 'ix', index(order)), wrap, icon('lock'));
+                }
+                if (s.chapter === n) b.setAttribute('aria-current', 'true');
+                info.append(b);
+            });
+            const details = tag('details'),
+                more = tag('summary', '', 'ещё 14 тем в плане');
+            more.append(icon('down'));
+            details.append(more, fragment(planned));
+            info.append(details);
+        } else {
+            info.append(tag('h1', '', 'мои чит-коды'));
+            if (!hasSaved())
+                info.append(
+                    tag('p', 'message', 'здесь появятся чит-коды, которые ты сохранишь во время чтения.'),
+                    option('code-' + s.chapter, 'к чит-коду этого наблюдения'),
+                );
+            s.saved.forEach((active, n) => {
+                if (!active || !chapters[n]) return;
+                const code = copy(n, 3);
+                code.prepend(tag('div', 'eyebrow', titles[n]));
+                code.append(button('code-' + n, 'к наблюдению', 'jumpBack', 'book'));
+                info.append(code);
+            });
+        }
+        page.append(info);
+    }
+    function draw(direction = 0) {
+        clearTimeout(scrollTimer);
+        style();
+        overlay = null;
+        scene = tag('div', 'scene');
+        scene.dataset.mode = s.view;
+        scene.dataset.chapter = String(s.chapter);
+        page = tag('div', 'page stack');
+        scene.append(head(), page);
+        if (s.view === 'home') home();
+        else if (s.view === 'read') reading();
+        else appendix();
+        paintSaves();
+        volume.replaceChildren(scene);
+        volume.focus({ preventScroll: true });
+        if (s.view === 'read') {
+            const thisPage = page,
+                fraction = s.offsets[slot()];
+            let touched = false;
+            const align = () => {
+                if (page !== thisPage || touched) return;
+                page.scrollTop = fraction * (page.scrollHeight - page.clientHeight);
+                record();
+            };
+            align();
+            document.fonts?.ready.then(align);
+            for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'])
+                page.addEventListener(
+                    type,
+                    () => {
+                        touched = true;
+                    },
+                    { passive: true },
+                );
+            page.addEventListener(
+                'scroll',
+                () => {
+                    if (page !== thisPage) return;
+                    record();
+                    if (touched) {
+                        clearTimeout(scrollTimer);
+                        scrollTimer = setTimeout(save, 300);
+                    }
+                },
+                { passive: true },
+            );
+        }
+        if (direction) animate(page, { transform: 'translateX(' + direction * 16 + 'px)', opacity: 0.4 });
+    }
+    function syncSettings() {
+        const get = (a) => overlay.querySelector('[data-a="' + a + '"]');
+        get('smaller').disabled = s.size === -2;
+        get('larger').disabled = s.size === 2;
+        overlay.querySelectorAll('.ticks i').forEach((e, n) => e.classList.toggle('on', n === s.size + 2));
+        overlay.querySelector('.ticks').setAttribute('aria-label', 'размер шрифта ' + (s.size + 3) + ' из 5');
+        for (const k of ['day', 'warm', 'night', 'serif', 'ui'])
+            get(k).setAttribute('aria-pressed', String(k === s.tone || k === s.face));
+    }
+    function showDialog(b) {
+        opener = b;
+        const cover = b.dataset.a === 'cover';
+        overlay = tag('div', cover ? 'overlay cover-view' : 'overlay');
+        const body = tag('section', cover ? 'big-cover' : 'sheet');
+        body.setAttribute('role', 'dialog');
+        body.setAttribute('aria-modal', 'true');
+        named(body, cover ? 'человеческий опыт. 2026' : 'настройки чтения');
+        overlay.append(body);
+        if (cover) {
+            const jacket = tag('div', 'jacket');
+            jacket.setAttribute('role', 'img');
+            named(jacket, 'обложка книги «человеческий опыт. 2026»');
+            body.append(jacket, named(button('close', '', 'close', 'close'), 'закрыть обложку'));
+        } else {
+            const header = tag('header');
+            header.append(tag('h2', '', 'настройки чтения'), button('close', 'готово', 'ok'));
+            const size = tag('div', 'size-bar'),
+                ticks = tag('span', 'ticks');
+            ticks.setAttribute('role', 'status');
+            for (let i = 0; i < 5; i++) ticks.append(tag('i'));
+            size.append(
+                named(button('smaller', 'А'), 'уменьшить шрифт'),
+                ticks,
+                named(button('larger', 'А'), 'увеличить шрифт'),
+            );
+            const faces = tag('div', 'faces'),
+                tones = tag('div', 'tones');
+            faces.append(button('serif', 'книжный'), button('ui', 'системный'));
+            for (const [key, label] of [
+                ['day', 'день'],
+                ['warm', 'бумага'],
+                ['night', 'ночь'],
+            ]) {
+                const choice = named(button(key, label), label);
+                const sample = tag('span', 'sample ' + key, 'Аа');
+                sample.setAttribute('aria-hidden', 'true');
+                choice.prepend(sample);
+                tones.append(choice);
+            }
+            body.append(header, size, faces, tones);
+            syncSettings();
+        }
+        scene.inert = true;
+        exit.inert = true;
+        volume.append(overlay);
+        overlay.querySelector('button').focus({ preventScroll: true });
+        if (!cover) animate(body, { transform: 'translateY(95%)', opacity: 1 }, 310);
+    }
+    function dismiss() {
+        overlay.remove();
+        overlay = null;
+        scene.inert = false;
+        exit.inert = false;
+        opener.focus({ preventScroll: true });
+    }
+    volume.addEventListener('keydown', (e) => {
+        if (!overlay) return;
+
+        if (e.key === 'Tab') {
+            const buttons = overlay.querySelectorAll('button:not(:disabled)'),
+                a = buttons[0],
+                b = buttons[buttons.length - 1];
+            if (e.shiftKey && e.target === a) {
+                e.preventDefault();
+                b.focus();
+            }
+            if (!e.shiftKey && e.target === b) {
+                e.preventDefault();
+                a.focus();
+            }
+        }
+    });
+    volume.addEventListener('click', async (e) => {
+        if (request) return;
+        if (e.target === overlay) {
+            dismiss();
+            return;
+        }
+        const b = e.target.closest('[data-a]');
+        if (!b || b.disabled) return;
+        const a = b.dataset.a,
+            n = Number(a.split('-')[1]);
+        if (a === 'cover' || a === 'settings') {
+            showDialog(b);
+            return;
+        }
+        if (a === 'close') {
+            dismiss();
+            return;
+        }
+        if (overlay) {
+            const frac = page.scrollTop / Math.max(1, page.scrollHeight - page.clientHeight);
+            if (a === 'larger' || a === 'smaller')
+                s.size = Math.min(2, Math.max(-2, s.size + (a === 'larger' ? 1 : -1)));
+            if (['day', 'night', 'warm'].includes(a)) s.tone = a;
+            if (['serif', 'ui'].includes(a)) s.face = a;
+            style();
+            syncSettings();
+            page.scrollTop = frac * (page.scrollHeight - page.clientHeight);
+            record();
+            save();
+            return;
+        }
+        record();
+        if (a.startsWith('keep-')) {
+            s.saved[n] = !s.saved[n];
+            if (s.view === 'saved') draw();
+            else paintSaves();
+            save();
+            return;
+        }
+
+        const restricted = a === 'chapter-0' || a === 'code-0';
+        const wantsSaved = a === 'saved' && s.saved[0] && s.member && !chapters[0];
+        if (restricted || wantsSaved) {
+            if (!hasCard() && !s.member) return offer();
+            if (!(await authorize())) {
+                if (!s.member && restricted && device.isConnected) offer();
+                if (!wantsSaved || s.member || !device.isConnected) return;
+            }
+        }
+        let dir = 1;
+        if (a === 'index' || a === 'saved') {
+            if (s.view === 'home' || s.view === 'read') s.returnTo = s.view;
+            if (s.view === 'intro') {
+                s.returnTo = 'home';
+                dir = -1;
+            }
+            s.view = a;
+        } else if (a === 'resume' || a === 'home') {
+            s.view = a === 'home' ? 'home' : s.returnTo;
+            dir = -1;
+        } else if (a === 'intro') s.view = 'intro';
+        else if (a.startsWith('chapter-')) {
+            s.chapter = n;
+            s.view = 'home';
+        } else if (a.startsWith('code-')) {
+            s.chapter = n;
+            s.view = 'read';
+            s.page = 3;
+        } else if (a === 'all' || a.startsWith('open-')) {
+            if (s.view === 'read' && n < s.page) dir = -1;
+            s.view = 'read';
+            s.page = a === 'all' ? 5 : n;
+        } else return;
+        draw(dir);
+        save();
+    });
+
+    device.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            back();
+        }
+    });
+    window.addEventListener('pagehide', leave);
+    document.addEventListener('visibilitychange', onVisibility);
+    document.body.append(device);
+    if (exit.hidden) showBack(back);
+    if (s.last === first) {
+        s.page = s.lastPage;
+        s.view = 'read';
+    }
+    draw();
+    animate(volume, { transform: 'translateY(25px) scale(.975)', opacity: 0.55 }, 340);
+    if (s.last === 0 && s.member)
+        authorize().then((ok) => {
+            if (ok && device.isConnected) {
+                s.chapter = 0;
+                s.page = s.lastPage;
+                s.view = 'read';
+                draw();
+            }
+        });
+}
