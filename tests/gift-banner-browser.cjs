@@ -64,8 +64,8 @@ async function check(browser, owner) {
     const stories = page.locator('#clubStoriesHost .cst-row');
     if (owner) await stories.waitFor();
     else assert.equal(await stories.count(), 0);
-    const countdown = page.locator('.research-release');
-    await countdown.waitFor();
+    const book = page.locator('#giftBanner + .research-book-host');
+    await book.waitFor();
     assert.equal(await banner.count(), 1);
     // App typography binds short prepositions to the next word with a non-breaking space.
     assert.equal((await banner.innerText()).trim().replace(/\s+/g, ' '), 'карта в подарок');
@@ -78,8 +78,8 @@ async function check(browser, owner) {
     assert.equal(Math.round(label.height), 36);
     const above = owner ? stories : page.locator('.rd-head');
     const top = await above.boundingBox();
-    assert.ok(top.y + top.height <= hit.y && hit.y + hit.height <= (await countdown.boundingBox()).y,
-        'Gift sits between stories (or the greeting) and the countdown');
+    assert.ok(top.y + top.height <= hit.y && hit.y + hit.height <= (await book.boundingBox()).y,
+        'Gift sits between stories (or the greeting) and the book');
     assert.ok(label.width < cal.width && label.y + label.height <= cal.y);
     assert.ok(Math.abs(label.x + label.width / 2 - cal.x - cal.width / 2) < 1, 'Centered above calendar');
     assert.ok(await pill.evaluate(el => getComputedStyle(el).whiteSpace === 'nowrap' && el.scrollWidth <= el.clientWidth),
@@ -102,9 +102,9 @@ async function check(browser, owner) {
     await composer.locator('[data-view] [data-wrap="letter"]').waitFor();
     await close();
 
-    // At midnight the countdown disappears, but the gift still opens in the same spot.
+    // The gift and book remain available after midnight.
     await page.clock.setFixedTime(new Date('2027-01-01T00:00:00+03:00'));
-    await countdown.waitFor({ state: 'detached' });
+    await book.waitFor();
     await underStories.waitFor();
     assert.equal(await banner.count(), 1);
     await openRibbon();
@@ -119,10 +119,12 @@ async function check(browser, owner) {
     assert.equal(await banner.count(), 1);
     await resumeAt(deadline);
     await banner.waitFor({ state: 'detached' });
+    await page.locator('#clubStoriesHost + .research-book-host').waitFor();
     assert.ok(await calendar.isVisible());
     await page.reload();
     await page.locator('html.app-ready #calendarContainer').waitFor();
     assert.equal(await banner.count(), 0);
+    await page.locator('#clubStoriesHost + .research-book-host').waitFor();
     assert.deepEqual(errors, []);
     await page.close();
 }

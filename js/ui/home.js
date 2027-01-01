@@ -15,6 +15,7 @@ import { renderProfiles } from './profiles.js';
 import { renderWeatherBlock, initWeatherBlock } from './weather.js';
 import { openCardSheet } from './card-sheet.js';
 import { mountGiftBanner } from './gift-banner.js';
+import { researchBookHtml, wireResearchBook } from './research-book.js';
 import { cardQrEnabled, openCardQr } from './card-qr.js';
 import { cardScratchHtml, mountCardScratch } from './card-scratch.js';
 import { openOnboardingChat } from './chat-entry.js';
@@ -902,7 +903,7 @@ export function renderHome(options = {}) {
     if (deferHofHomeRender(renderHome)) return;
     setLumenContext({ screen: 'home', scenario: localStorage.getItem('chatOnboardingVisited') ? 'home' : 'first_visit' });
     document.querySelector('.profile-edit-fab')?.remove();
-    hideBack();
+    if (!document.querySelector('.research-reader')) hideBack();
     if (window._floatingScrollHandler) {
         window.removeEventListener('scroll', window._floatingScrollHandler);
         window._floatingScrollHandler = null;
@@ -934,6 +935,7 @@ export function renderHome(options = {}) {
     // При смене пользователя, статуса карты или вида главной пересоздаём их как обычно.
     const sameHome = options.preserveLoadedBlocks === true && main.dataset.homeKey === homeKey;
     const keepGiftBanner = sameHome ? main.querySelector('#giftBanner') : null;
+    const keepBook = sameHome ? main.querySelector('.research-book-host') : null;
     const keepCircle = sameHome ? main.querySelector('#circleContainer') : null;
     const keepAchievements = sameHome ? main.querySelector('#myAchievements') : null;
     const keepWeather = sameHome && main.dataset.homeNearestHike === nearestHike ? main.querySelector('#weatherBlock') : null;
@@ -947,6 +949,13 @@ export function renderHome(options = {}) {
     // The host stays in place while stories load, refresh or disappear.
     const storiesHost = main.querySelector('#clubStoriesHost');
     if (storiesHost) mountGiftBanner(storiesHost, keepGiftBanner);
+    // Книга доступна и при активном билете. В старой версии главной вместо сторис — строка вопросов.
+    const bookAnchor = main.querySelector('#giftBanner') || storiesHost || main.querySelector('#askBar');
+    if (bookAnchor && keepBook) bookAnchor.after(keepBook);
+    else if (bookAnchor) {
+        bookAnchor.insertAdjacentHTML('afterend', researchBookHtml());
+        wireResearchBook();
+    }
     main.dataset.homeKey = homeKey;
     main.dataset.homeNearestHike = nearestHike;
     // Сохраняем существующие DOM-узлы вместе с обработчиками и незавершёнными загрузками.

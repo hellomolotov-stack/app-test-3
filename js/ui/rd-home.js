@@ -342,66 +342,7 @@ function pickTeaserPhoto() {
     return teaserPhoto;
 }
 
-const researchReleaseIso = '2027-01-01T00:00:00+03:00';
-const researchRelease = Date.parse(researchReleaseIso);
-const researchUnits = [
-    ['день', 'дня', 'дней'], ['час', 'часа', 'часов'],
-    ['минута', 'минуты', 'минут'], ['секунда', 'секунды', 'секунд'],
-];
-
-function researchBannerHtml() {
-    return `
-        <section class="research-release" aria-label="исследование «Человеческий опыт 2026»">
-            <div class="research-sky">
-                <div class="research-heading">человеческий опыт<time datetime="${researchReleaseIso}" aria-label="1 января в 00:00 по Москве">в полночь</time></div>
-                <div class="research-clock" role="timer" aria-live="off">
-                    ${researchUnits.map(() => '<span><b></b><small></small></span>').join('')}
-                </div>
-            </div>
-            <button type="button" class="research-access">
-                <img src="assets/card-front.jpg" alt="">
-                <span>исследование доступно<br><b>с картой интеллигента</b></span>
-                <svg width="10" height="16" viewBox="0 0 10 16" fill="none" aria-hidden="true"><path d="m2 2 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-        </section>`;
-}
-
-let researchTimer;
-function wireResearchBanner() {
-    clearTimeout(researchTimer);
-    const banner = document.querySelector('.research-release');
-    if (!banner) return;
-    banner.querySelector('.research-access').addEventListener('click', () => {
-        haptic();
-        if (state.userCard.status === 'active') renderPriv();
-        else openCardSheet({ source: 'баннер исследования' });
-    });
-    const cells = banner.querySelectorAll('.research-clock span');
-    function tick() {
-        if (!banner.isConnected) return;
-        const left = researchRelease - Date.now();
-        if (left <= 0) {
-            banner.remove();
-            return;
-        }
-        const seconds = Math.ceil(left / 1000);
-        const values = [Math.floor(seconds / 86400), Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60];
-        cells.forEach((cell, i) => {
-            const digits = String(values[i]).padStart(2, '0');
-            if (cell.firstElementChild.textContent === digits) return;
-            cell.firstElementChild.textContent = digits;
-            cell.lastElementChild.textContent = plural(values[i], ...researchUnits[i]);
-        });
-        researchTimer = setTimeout(tick, left % 1000 || 1000);
-    }
-    tick();
-}
-
 function teaserHtml() {
-    const now = Date.now();
-    if (now >= Date.parse('2026-12-27T00:00:00+03:00') && now < researchRelease) {
-        return researchBannerHtml();
-    }
     const t = nextTeaser();
     if (!t) return '';
     const d = new Date(t.date + 'T12:00:00');
@@ -420,7 +361,6 @@ function teaserHtml() {
 
 let storyBannerExpiryTimer;
 export function wireRdHomeTop() {
-    wireResearchBanner();
     clearTimeout(storyBannerExpiryTimer);
     const storyBanner = document.querySelector('.post-hike-story-banner');
     if (storyBanner) {

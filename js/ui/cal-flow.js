@@ -5,7 +5,8 @@
 // Прошедшие события – чёрно-белые, будущие без маршрута – размытая картинка и «?».
 import { state } from '../state.js';
 import { haptic } from '../utils.js';
-import { researchCard, researchDay, bindResearch } from './research-2026.js';
+import { researchCard, researchDay } from './research-2026.js';
+import { openResearchBook } from './research-book.js';
 import { log } from '../api.js';
 import { showBottomSheet, isPostponed, isWaitlisted, toggleTeaserNotify, fetchGoingFromServer } from './calendar.js';
 import { heroPhotoFor } from './rd-home.js';
@@ -208,7 +209,6 @@ export function renderCalFlow(container, selectedDate) {
     container.addEventListener('pointerdown', markInteracted, { once: true, passive: true });
     container.addEventListener('wheel', markInteracted, { once: true, passive: true });
     const cards = [...track.children];
-    const toggleResearch = featured && bindResearch(container.querySelector('.cf-research'));
     const backgrounds = cards.map(card => card.querySelector('.cf-bg'));
     const wl = container.querySelector('.cf-wl');
     const days = [...wl.children];
@@ -283,8 +283,8 @@ export function renderCalFlow(container, selectedDate) {
         if (c.classList.contains('is-moved')) { haptic(); center(Math.min(list.length - 1, i + 1), true); return; }
         if (i !== cur) { haptic(); center(i, true); return; }
         const h = list[i];
+        if (h.research) return openResearchBook();
         haptic();
-        if (h.research) return toggleResearch();
         log('календарь-витрина: карточка', state.userCard?.status !== 'active', state.user, { date: h.date });
         if (isTeaser(h) || c.classList.contains('is-announce')) {
             c.disabled = true;
