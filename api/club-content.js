@@ -189,9 +189,6 @@ module.exports = async (req, res) => {
     if (!['GET', 'POST'].includes(req.method)) return res.status(405).json({ error: 'метод не поддерживается' });
     let body = req.body || {};
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { return res.status(400).json({ error: 'неверный запрос' }); } }
-    if (req.method === 'POST' && body?.action === 'installExperience2026') {
-        return require('../lib/research-edition').install(body, res, { DB, getAccessToken });
-    }
     if (req.method === 'GET' && req.query?.routeTracks === '1') {
         try {
             const token = await getAccessToken();
