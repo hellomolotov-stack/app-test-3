@@ -182,7 +182,9 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
                     </button>
                 </div>
                 `}
-                ${gift ? '' : '<button type="button" class="cs-support" id="csSupport">оплачивал билет и не успел сходить? напиши нам – зачтём его в стоимость карты</button>'}
+                ${gift ? '' : `<button type="button" class="cs-support" id="csSupport">${fromReader
+                    ? 'отправить запрос на зачёт билета'
+                    : 'оплачивал билет и не успел сходить? напиши нам – зачтём его в стоимость карты'}</button>`}
             </div>
             <div class="cs-bar">
                 <button type="button" class="btn btn-yellow cs-buy" id="csBuy">${gift ? `оформить за ${rub(season)}` : fromReader ? buyLabel(season, false) : buyLabel(permanent, true)}</button>
@@ -203,13 +205,12 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
     sheet.style.height = `calc(100% - ${inset ? inset + 24 : 50}px - env(safe-area-inset-bottom, 0px))`;
     if (gift) sheet.style.maxHeight = sheet.style.height;
     document.body.appendChild(overlay);
-    // Floating purchase controls can grow with the number of offers and font size.
-    // Always allow scrolling the last support button fully above the bar.
+    // The research sheet keeps the bar in the flex layout, outside the scrolling text.
     const bar = overlay.querySelector('.cs-bar');
     const scroll = overlay.querySelector('.cs-scroll');
     const reserveSpace = () => { scroll.style.paddingBottom = (bar.offsetHeight + 12) + 'px'; };
-    reserveSpace();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(reserveSpace) : null;
+    if (!fromReader) reserveSpace();
+    const observer = !fromReader && typeof ResizeObserver === 'function' ? new ResizeObserver(reserveSpace) : null;
     observer?.observe(bar);
     document.body.style.overflow = 'hidden';
     let closed = false;
