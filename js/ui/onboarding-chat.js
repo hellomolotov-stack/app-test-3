@@ -485,11 +485,15 @@ function buildOptions(node, nodeId) {
             </div>`;
         const textarea = optionsEl.querySelector('.chat-textarea');
         const sendBtn  = optionsEl.querySelector('.chat-send-btn');
+        sendBtn.setAttribute('aria-label', 'отправить сообщение');
         setTimeout(() => textarea.focus(), 100);
         const doSend = () => onSupportSend(textarea.value.trim());
         sendBtn.addEventListener('click', doSend);
         textarea.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !textarea.hasAttribute('data-review')) {
+                e.preventDefault();
+                doSend();
+            }
         });
         return;
     }
@@ -737,8 +741,34 @@ export async function openOnboardingChat(autoNext = null, lumenContext = null, l
 
     // вопрос с контекстом (например, из шторки хайка) – сразу поле ввода, без приветствия
     if (supportTopic) {
+        const supportOverlay = overlay;
         await streamMessages([supportTopic.intro || FLOW.support.msgs[0]]);
+        if (supportOverlay !== overlay || overlay?.dataset.closing) return;
         buildOptions(FLOW.support, 'support');
+        if (supportTopic.draft) {
+            const field = optionsEl.querySelector('.chat-textarea');
+            field.setAttribute('data-review', '');
+            field.value = supportTopic.draft;
+            field.rows = 4;
+            if (supportTopic.optionalText) {
+                const add = document.createElement('button');
+                add.type = 'button';
+                add.className = 'chat-option-btn';
+                add.textContent = 'добавить мой вопрос';
+                add.addEventListener('click', () => {
+                    const next = [field.value.trim(), supportTopic.optionalText].filter(Boolean).join('\n\n');
+                    if (next.length > field.maxLength) {
+                        field.focus();
+                        return alert('сократи сообщение, чтобы вопрос поместился целиком');
+                    }
+                    field.value = next;
+                    add.remove();
+                    field.focus();
+                    field.scrollTop = field.scrollHeight;
+                });
+                optionsEl.prepend(add);
+            }
+        }
         return;
     }
 

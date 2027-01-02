@@ -2,7 +2,9 @@ import { state } from '../state.js';
 import { haptic } from '../utils.js';
 import { showBack, hideBack } from './common.js';
 import { openCardSheet } from './card-sheet.js';
-import { preface, topics, vocation } from './research-content.js';
+import { openOnboardingChat } from './chat-entry.js';
+import { createResearchInvitation } from './research-invitation.js';
+import { continuations, preface, topics, vocation } from './research-content.js';
 
 const ns = 'http://www.w3.org/2000/svg';
 const paths = {
@@ -81,16 +83,19 @@ function updateMark(host, place) {
     host.querySelector('.book-block').classList.toggle('marked-place', marked);
     host.querySelector('[data-flow=launch]').setAttribute(
         'aria-label',
-        'Открыть книгу «Человеческий опыт. 2026»' + (marked ? ' и продолжить чтение «' + titles[place] + '»' : ''),
+        'открыть исследование «человеческий опыт. 2026»' + (marked ? ' и продолжить чтение «' + titles[place] + '»' : ''),
     );
 }
-function offer() {
-    openCardSheet({ source: 'человеческий опыт 2026', allowTicket: false });
+function offer(chapter) {
+    const research = chapter === 'mastermind'
+        ? { kind: 'mastermind' }
+        : { kind: 'reading', chapter, title: titles[chapter] };
+    openCardSheet({ source: 'человеческий опыт 2026', allowTicket: false, research });
 }
 export function researchBookHtml() {
     return `<div class="research-book-host" data-role="${hasCard() ? 'member' : 'guest'}">
 <section class="book-block" aria-label="исследование клуба">
-    <button type="button" class="hardback" data-flow="launch" aria-label="Открыть книгу «Человеческий опыт. 2026»">
+    <button type="button" class="hardback" data-flow="launch" aria-label="открыть исследование «человеческий опыт. 2026»">
       <span class="bound-volume" aria-hidden="true">
         <span class="backboard"></span>
         <span class="leaves"></span>
@@ -106,7 +111,7 @@ export function researchBookHtml() {
     </button>
     <div class="access-line for-guest">
       <span>первая тема бесплатно</span><i aria-hidden="true"></i>
-      <button type="button" class="more-link" data-flow="get-card">всё с картой<span data-symbol="next"></span></button>
+      <button type="button" class="more-link" data-flow="get-card">ещё 15 с картой<span data-symbol="next"></span></button>
     </div>
   </section>
  </div>`;
@@ -118,8 +123,8 @@ export function wireResearchBook() {
     host.dataset.wired = '1';
     host.querySelectorAll('[data-symbol]').forEach((el) => el.append(icon(el.dataset.symbol)));
     updateMark(host, remembered(readerKey()).last);
-    host.querySelector('[data-flow="launch"]').addEventListener('click', openResearchBook);
-    host.querySelector('[data-flow="get-card"]').addEventListener('click', offer);
+    host.querySelector('[data-flow="launch"]').addEventListener('click', () => openResearchBook());
+    host.querySelector('[data-flow="get-card"]').addEventListener('click', () => offer());
 }
 
 // Все тексты — редакционные фрагменты. Из закрытой ветки принимаем только книжную разметку.
@@ -171,7 +176,16 @@ async function loadChapter(signal, expanded) {
     return result;
 }
 
-export function openResearchBook() {
+// A confirmed payment can return to an open reader or start a new Mini App session.
+export function resumeResearch(destination) {
+    if (!hasCard() || (destination !== 'mastermind' && !order.includes(destination))) return false;
+    const reader = document.querySelector('.research-reader');
+    if (reader) reader.dispatchEvent(new CustomEvent('research-activated', { detail: destination }));
+    else openResearchBook(destination);
+    return true;
+}
+
+export function openResearchBook(destination) {
     if (document.querySelector('.research-reader')) return;
     haptic();
     const key = readerKey(),
@@ -184,7 +198,7 @@ export function openResearchBook() {
     volume.tabIndex = -1;
     const telegram = window.Telegram?.WebApp;
     const exit = button('exit', '', 'research-exit', 'close');
-    exit.setAttribute('aria-label', 'закрыть книгу');
+    exit.setAttribute('aria-label', 'закрыть исследование');
     exit.hidden = !!(telegram?.initData && telegram.BackButton);
     exit.addEventListener('click', leave);
     device.append(exit, volume);
@@ -201,10 +215,11 @@ export function openResearchBook() {
             el.append(icon('down'));
         });
         if (p === 4) {
+            if (c === first) box.querySelector('.question').after(invitation.render());
             box.querySelectorAll('details .n').forEach(label => {
                 const n = order[Number(label.textContent) - 1];
                 if (n === undefined || n === c) return;
-                label.closest('details').append(button('chapter-' + n, 'открыть наблюдение', 'jumpBack', 'book'));
+                label.closest('details').append(button('chapter-' + n, locked(n) ? 'читать с картой' : 'открыть наблюдение', 'jumpBack', locked(n) ? 'lock' : 'book'));
             });
         }
         if (p === 3) {
@@ -250,6 +265,31 @@ export function openResearchBook() {
     // Статус на главной влияет только на подсказку. Сами страницы всегда запрашиваем у сервера.
     const locked = (n) => n !== first && !s.member;
     const hasSaved = () => s.saved.some((saved, n) => saved && !locked(n));
+    const invitation = createResearchInvitation({
+        key,
+        isMember: () => s.member,
+        onCard: () => offer('mastermind'),
+        onContact() {
+            if (readerKey() !== key) return leave();
+            if (!s.member) return offer('mastermind');
+            const optionalText = invitation.question();
+            leave();
+            openOnboardingChat(null, null, false, { supportTopic: {
+                intro: 'давай подберём хайк для мастермайнда. можно сначала обсудить дату, а вопрос задать уже на встрече. разговор записываем для конспекта клуба',
+                draft: 'привет! я хочу прийти на мастермайнд со своим вопросом. на каком хайке его можно обсудить?',
+                optionalText,
+            } });
+        },
+        onRead() {
+            record();
+            s.view = 'related';
+            s.returnTo = 'read';
+            draw(1);
+            save();
+        },
+    });
+    let fromRelated = null;
+    let chosen = continuations[0][0];
     function save() {
         const { last, lastPage, tone, face, size, saved, recent, offsets } = s;
         try {
@@ -260,7 +300,9 @@ export function openResearchBook() {
         } catch {}
     }
     function leave() {
+        if (!device.isConnected) return;
         record();
+        invitation.destroy();
         save();
         clearTimeout(scrollTimer);
         request?.abort();
@@ -287,9 +329,10 @@ export function openResearchBook() {
             request.abort();
             return;
         }
-        if (s.view === 'home') return leave();
+        if (s.view === 'home' && !fromRelated) return leave();
         record();
-        if (s.view === 'index' || s.view === 'saved') s.view = s.returnTo;
+        if (s.view === 'home' && fromRelated) return restoreRelated();
+        if (s.view === 'index' || s.view === 'saved' || s.view === 'related') s.view = s.returnTo;
         else s.view = s.view === 'intro' ? 'index' : 'home';
         draw(-1);
         save();
@@ -390,6 +433,7 @@ export function openResearchBook() {
             );
         }
         if (s.view === 'intro') h.append(back('index', 'оглавление'), aa());
+        if (s.view === 'related') h.append(back('resume', 'к чтению'), aa());
         return h;
     }
     function paintSaves() {
@@ -461,6 +505,7 @@ export function openResearchBook() {
         });
         const f = tag('footer', 'finish');
         f.append(nextChapter());
+        if (fromRelated) page.append(button('related', 'к выбору продолжения', 'related-back', 'back'));
         page.append(hero(), h, rows, f);
     }
     function progress(n) {
@@ -498,9 +543,16 @@ export function openResearchBook() {
         qs[s.chapter].forEach((question, i) => {
             if (p !== 5 && i !== p) return;
             const leaf = tag('section', 'leaf');
-            leaf.append(tag('div', 'eyebrow', parts[i]), tag('h2', 'prompt', question), copy(s.chapter, i));
+            leaf.append(tag('div', 'eyebrow', parts[i]));
+            if (s.chapter !== first || i !== 4) leaf.append(tag('h2', 'prompt', question));
+            leaf.append(copy(s.chapter, i));
             page.append(leaf);
         });
+        if (s.chapter === first && p >= 4) {
+            if (p === 4) page.append(button('open-3', 'вернуться к упражнению', 'related-back'));
+            progress(p === 5 ? 0 : p);
+            return;
+        }
         if (p > 0 && p < 5) row.append(named(button('open-' + (p - 1), '', 'prev', 'left'), 'предыдущий вопрос'));
         row.append(p < 4 ? step('open-' + (p + 1), qs[s.chapter][p + 1], 'следующий вопрос') : nextChapter());
         if (p === 5) page.append(row);
@@ -512,6 +564,35 @@ export function openResearchBook() {
         if (n) b.prepend(tag('span', 'ix', n));
         b.append(icon('next'));
         return b;
+    }
+    function restoreRelated() {
+        Object.assign(s, fromRelated, { view: 'related', returnTo: 'read' });
+        fromRelated = null;
+        draw(-1);
+        save();
+    }
+    function related() {
+        const section = tag('section', 'leaf related');
+        section.append(tag('h1', 'prompt', 'что тебе сейчас ближе?'));
+        if (!s.member) section.append(tag('p', 'eyebrow', 'ещё 15 наблюдений с картой интеллигента'));
+        for (const [n, question, teaser] of continuations) {
+            const item = tag('details');
+            const summary = tag('summary', '', question);
+            summary.prepend(tag('span', 'n', serial(n)));
+            summary.append(icon('down'));
+            item.open = chosen === n;
+            item.addEventListener('toggle', () => {
+                if (!item.open || !item.isConnected) return;
+                chosen = n;
+                for (const other of section.querySelectorAll('details')) {
+                    if (other !== item) other.open = false;
+                }
+            });
+            const read = button('chapter-' + n, s.member ? 'читать наблюдение ' + serial(n) : 'читать с картой', 'keep');
+            item.append(summary, tag('p', '', teaser), read);
+            section.append(item);
+        }
+        page.append(section);
     }
     function appendix() {
         if (s.view === 'intro') {
@@ -533,6 +614,7 @@ export function openResearchBook() {
                 const b = option('chapter-' + n, titles[n], index(position));
                 if (locked(n)) {
                     b.classList.add('locked');
+                    named(b, index(position) + ' ' + titles[n] + ', с картой интеллигента');
                     const wrap = tag('span', '', titles[n]);
                     if (position === 1) wrap.append(tag('span', 'gate-note', 'с картой интеллигента'));
                     b.replaceChildren(tag('span', 'ix', index(position)), wrap, icon('lock'));
@@ -542,7 +624,9 @@ export function openResearchBook() {
             });
         } else {
             info.append(tag('h1', '', 'мои чит-коды'));
-            if (!hasSaved())
+            const personal = invitation.collection();
+            if (personal) info.append(personal);
+            if (!hasSaved() && !personal)
                 info.append(
                     tag('p', 'message', 'здесь появятся чит-коды, которые ты сохранишь во время чтения.'),
                     option('code-' + s.chapter, 'к чит-коду этого наблюдения'),
@@ -568,6 +652,7 @@ export function openResearchBook() {
         scene.append(head(), page);
         if (s.view === 'home') home();
         else if (s.view === 'read') reading();
+        else if (s.view === 'related') related();
         else appendix();
         paintSaves();
         volume.replaceChildren(scene);
@@ -627,7 +712,7 @@ export function openResearchBook() {
         if (cover) {
             const jacket = tag('div', 'jacket');
             jacket.setAttribute('role', 'img');
-            named(jacket, 'обложка книги «человеческий опыт. 2026»');
+            named(jacket, 'обложка исследования «человеческий опыт. 2026»');
             body.append(jacket, named(button('close', '', 'close', 'close'), 'закрыть обложку'));
         } else {
             const header = tag('header');
@@ -643,7 +728,7 @@ export function openResearchBook() {
             );
             const faces = tag('div', 'faces'),
                 tones = tag('div', 'tones');
-            faces.append(button('serif', 'книжный'), button('ui', 'системный'));
+            faces.append(button('serif', 'с засечками'), button('ui', 'системный'));
             for (const [key, label] of [
                 ['day', 'день'],
                 ['warm', 'бумага'],
@@ -729,12 +814,13 @@ export function openResearchBook() {
         }
 
         const restricted = (a.startsWith('chapter-') || a.startsWith('code-')) && n !== first;
+        if (a === 'related' && fromRelated) return restoreRelated();
         const wantsSaved = a === 'saved' && s.member && s.saved.some((v, i) => v && i !== first);
         const expanded = wantsSaved ? s.saved.slice(2).some(Boolean) : n >= 2;
         if (restricted || wantsSaved) {
-            if (!hasCard() && !s.member) return offer();
+            if (!hasCard() && !s.member) return offer(n);
             if (!(await authorize(expanded))) {
-                if (!s.member && restricted && device.isConnected) offer();
+                if (!s.member && restricted && device.isConnected) offer(n);
                 if (!wantsSaved || s.member || !device.isConnected) return;
             }
         }
@@ -751,6 +837,7 @@ export function openResearchBook() {
             dir = -1;
         } else if (a === 'intro') s.view = 'intro';
         else if (a.startsWith('chapter-')) {
+            if (s.view === 'related') fromRelated = { chapter: s.chapter, page: s.page };
             s.chapter = n;
             s.view = 'home';
         } else if (a.startsWith('code-')) {
@@ -776,6 +863,36 @@ export function openResearchBook() {
     document.addEventListener('visibilitychange', onVisibility);
     document.body.append(device);
     if (exit.hidden) showBack(back);
+    async function resume(target) {
+        if (!hasCard() || readerKey() !== key) return;
+        record();
+        s.member = true;
+        if (target === 'mastermind') {
+            s.chapter = first;
+            s.page = 4;
+            s.view = 'read';
+            fromRelated = null;
+            s.offsets[slot()] = 0;
+            draw();
+            page.querySelector('.ri-action')?.scrollIntoView({ block: 'nearest' });
+            notice('карта активна. теперь можно обсудить дату');
+        } else if (order.includes(target) && await authorize(target >= 2)) {
+            if (s.view === 'related') fromRelated = { chapter: s.chapter, page: s.page };
+            s.chapter = target;
+            s.page = 0;
+            s.view = 'read';
+            s.offsets[slot()] = 0;
+            draw();
+            notice('карта активна');
+        }
+        save();
+    }
+    device.addEventListener('research-activated', e => resume(e.detail));
+    if (destination === 'mastermind' || order.includes(destination)) {
+        draw();
+        resume(destination);
+        return;
+    }
     if (s.last === first) {
         s.page = s.lastPage;
         s.view = 'read';
