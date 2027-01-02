@@ -398,3 +398,55 @@
 
 .research-reader .scene[data-mode=home] .hero .hi-title.topic-title{font-size:6.65cqw;line-height:1.04;letter-spacing:-.03em;overflow-wrap:anywhere;text-wrap:pretty}
 .research-reader .volume .prose details button.jumpBack{width:100%;margin:0 0 10px;justify-content:flex-start;min-height:44px}
+
+/* Финал открытого наблюдения и личные записи. */
+.research-reader .prose .question:has(+ .research-invite){margin:10px 0 0}
+.research-reader .research-invite{font:400 15px/1.4 var(--ui);letter-spacing:-.015em;color:var(--ink)}
+.research-reader .research-invite .ri-note{margin:3px 0 20px}
+.research-reader .research-invite .ri-heading{
+  font:400 calc(var(--body) + 6px)/1.22 var(--fontface);letter-spacing:-.037em;
+  text-wrap:pretty;margin-bottom:10px
+}
+.research-reader .research-invite .ri-intro{font-size:calc(15px + var(--font-step) * .5);text-wrap:pretty}
+.research-reader .research-invite .ri-field{margin-top:14px}
+.research-reader .research-invite .ri-note .ri-field{margin-top:0}
+.research-reader .research-invite textarea{
+  display:block;width:100%;min-width:0;max-width:100%;padding:12px 14px;
+  font:400 max(16px,var(--body))/1.4 var(--fontface);color:var(--ink);background:var(--pale);
+  border:1px solid var(--line);border-radius:14px;appearance:none;resize:vertical;scroll-margin:12px
+}
+.research-reader .research-invite textarea::placeholder{color:var(--hint);opacity:1}
+.research-reader .research-invite textarea:focus{outline:2px solid var(--accent);outline-offset:-2px}
+.research-reader .research-invite .ri-tools{
+  display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-height:44px;
+  color:var(--hint);font:400 13px/1.35 var(--ui);letter-spacing:-.01em
+}
+.research-reader .research-invite .ri-hint{margin-left:auto;color:var(--hint);font:400 13px/1.35 var(--ui);text-align:right}
+.research-reader .research-invite .ri-personal,.research-reader .research-invite .ri-example{
+  color:var(--accent);font-weight:550
+}
+.research-reader .research-invite .ri-personal{font-size:14px}
+.research-reader .research-invite .ri-action,.research-reader .research-invite .ri-card{
+  width:100%;min-height:48px;padding:10px 12px;margin-top:12px;text-align:center;
+  font:600 15px/1.3 var(--ui);border-radius:14px;background:var(--club-fill);color:#101500;
+  box-shadow:var(--button-bottom-shadow)
+}
+.research-reader .research-invite .ri-action[aria-expanded=true]{
+  background:var(--soft);color:var(--accent-ink);box-shadow:none
+}
+.research-reader .research-invite .ri-access,.research-reader .research-invite .ri-info{
+  margin-top:11px;color:var(--hint);font:400 13px/1.4 var(--ui);text-align:center;text-wrap:pretty
+}
+.research-reader .research-invite .ri-info{scroll-margin:16px}
+.research-reader .research-invite .ri-read{
+  width:100%;justify-content:space-between;gap:12px;margin:16px 0 8px;font-weight:550;color:var(--accent)
+}
+.research-reader .research-invite.ri-saved{margin-bottom:28px}
+.research-reader .research-invite [hidden]{display:none!important}
+.research-reader .volume .related-back{align-self:flex-start;margin:0 var(--g) 12px;font:500 14px/1.35 var(--ui);color:var(--accent)}
+.research-reader .related .eyebrow{margin-bottom:18px}
+.research-reader .related details{padding:2px 0}
+.research-reader .related summary{font-size:calc(var(--body) + 1px);letter-spacing:-.022em}
+.research-reader .related details[open] summary{color:var(--accent)}
+.research-reader .related details p{font:400 var(--body)/1.46 var(--fontface);color:var(--ink);padding:3px 0 15px}
+.research-reader .related .keep{margin:0 0 20px}

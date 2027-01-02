@@ -28,8 +28,12 @@ function clearPending() {
 
 // Перед открытием оплаты карты: запомнить, что ждём подтверждения. Хранилище может быть недоступно –
 // это не повод не открывать оплату (раньше ошибка записи показывала «не удалось открыть оплату»).
-export function rememberCardPayment({ hikeDate = '', hikeTitle = '', plan = '' } = {}) {
+export function rememberCardPayment({ hikeDate = '', hikeTitle = '', plan = '', research } = {}) {
     const pending = { ts: Date.now(), userId: state.user?.id || '', hikeDate: hikeDate || '', hikeTitle: hikeTitle || '', plan };
+    // Only a destination, never a question or a copy of the reader's notes.
+    if (!hikeDate && (research === 'mastermind' || (Number.isInteger(research) && research >= 0 && research < 16))) {
+        pending.research = research;
+    }
     try {
         localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
         localStorage.setItem('pending_reg_celebration', JSON.stringify({ hikeDate: pending.hikeDate, hikeTitle: pending.hikeTitle }));
@@ -67,6 +71,15 @@ async function showCardSuccess(pending, me) {
     markPaymentSeen();
     await applyActiveCard(me);
     const hikeDate = pending?.hikeDate || '';
+    if (!hikeDate && pending.research !== undefined) {
+        try {
+            const { resumeResearch } = await import('./research-book.js');
+            document.querySelector('.card-payment-overlay')?.remove();
+            if (resumeResearch(pending.research)) return;
+        } catch (error) {
+            console.error('возврат к исследованию:', error);
+        }
+    }
     const showRegistration = hikeDate && me.regs?.[hikeDate] === true
         ? async () => {
             const { showRegistrationSuccess } = await import('./calendar.js');

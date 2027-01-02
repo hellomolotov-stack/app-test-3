@@ -17,7 +17,8 @@ const fixtures = {
             const hikes = { ...fixtures };
             if (!ticket) delete hikes['2027-01-03'];
             const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true });
-            const errors = [], subscriptions = [];
+            const errors = [], subscriptions = [], privateRequests = [];
+            const answer = 'private_answer_fixture', draft = 'private_question_fixture';
             page.setDefaultTimeout(16000);
             page.on('pageerror', e => errors.push(e.message));
             await page.addInitScript(({ hikes, member, ticket }) => {
@@ -28,12 +29,16 @@ const fixtures = {
                     BackButton: { hide() {}, show() {}, onClick() {}, offClick() {} },
                     HapticFeedback: { impactOccurred() {}, selectionChanged() {} } } };
                 window.firebase = { initializeApp() {}, database: () => ({ ref: p => ({
+                    orderByChild() { return this; }, startAt() { return this; },
                     once: async () => ({ val: () => values[p] || null }),
                     on: (e, cb) => setTimeout(() => cb({ val: () => values[p] || null }), 2200), off() {},
                 }) }), auth: () => ({ currentUser: { uid: '123' }, onAuthStateChanged(cb) { queueMicrotask(cb); return () => {}; } }) };
             }, { hikes, member, ticket });
             await page.route('**/*', async route => {
                 const req = route.request(), u = new URL(req.url());
+                if ([answer, draft].some(text => req.url().includes(text) || req.postData()?.includes(text))) {
+                    privateRequests.push(u.pathname);
+                }
                 if (req.postData()?.includes('hikeWaitlist')) subscriptions.push('hike');
                 if (u.origin === 'https://app-startup.local') {
                     if (u.pathname === '/api/hikes') return route.fulfill({ json: hikes });
@@ -100,7 +105,63 @@ const fixtures = {
             const leaves = reader.locator('.page .leaf');
             await leaves.first().waitFor();
             assert.equal(await leaves.count(), 5, 'The full first chapter is open to everyone');
-            await reader.locator('[data-a="chapter-0"]').tap();
+            const last = leaves.last();
+            assert.equal(await last.locator('.question').count(), 1);
+            assert.equal(await last.locator('.prompt').count(), 0, 'Show the final question only once');
+            const invite = last.locator('.research-invite');
+            assert.match(await invite.locator('.ri-intro').textContent(), /на\s+мастермайнде/);
+            assert.doesNotMatch(await invite.textContent(), /привале|книг/i);
+            const question = invite.locator('.ri-question');
+            await invite.locator('.ri-personal').tap();
+            await invite.locator('.ri-answer').fill(answer);
+            await invite.locator('.ri-personal').tap();
+            assert.equal(await question.inputValue(), '', 'Personal answers stay out of the question draft');
+            await invite.locator('.ri-example:visible').tap();
+            assert.ok((await question.inputValue()).trim());
+            await invite.locator('.ri-delete:visible').tap();
+            assert.equal(await question.inputValue(), '');
+            await question.fill(draft);
+            await reader.locator('[data-a="saved"]').tap();
+            const collection = reader.locator('.ri-saved');
+            assert.equal(await collection.locator('.ri-question').inputValue(), draft);
+            await collection.locator('.ri-personal').tap();
+            assert.equal(await collection.locator('.ri-answer').inputValue(), answer);
+            await reader.locator('[data-a="resume"]').tap();
+            assert.equal(await question.inputValue(), draft);
+            const sheet = page.locator('.cs-overlay');
+            if (member) {
+                assert.match(await invite.locator('.ri-action').textContent(), /обсудить\s+дату/);
+                assert.equal(await invite.locator('.ri-card').count(), 0);
+            } else {
+                await invite.locator('.ri-action').tap();
+                assert.equal(await sheet.count(), 0, 'Explain the meeting before offering a card');
+                await invite.locator('.ri-card').tap();
+                await sheet.waitFor();
+                assert.match(await sheet.locator('h2').first().textContent(), /своим\s+вопросом/);
+                assert.doesNotMatch(await sheet.textContent(), /private_(answer|question)_fixture/);
+                assert.equal(await sheet.locator('.cs-buy').count(), 1);
+                const selected = sheet.locator('.cs-plan[aria-pressed="true"]');
+                const checkPlan = async plan => {
+                    assert.equal(await selected.getAttribute('data-plan'), plan);
+                    const price = await selected.locator('b').innerText();
+                    const normalize = text => text.replace(/\s+/g, ' ');
+                    assert.ok(normalize(await sheet.locator('#csBuy').innerText()).includes(normalize(price)));
+                };
+                await checkPlan('season');
+                await sheet.locator('[data-plan="permanent"]').tap();
+                await checkPlan('permanent');
+                await sheet.locator('.cs-grab').tap();
+                await sheet.waitFor({ state: 'detached' });
+                assert.equal(await question.inputValue(), draft);
+            }
+            await invite.locator('.ri-read').tap();
+            const related = reader.locator('.scene[data-mode="related"]');
+            await related.waitFor();
+            assert.equal(await related.locator('details[open] [data-a="chapter-13"]').count(), 1);
+            assert.equal(await related.locator('[data-a="chapter-5"]').count(), 1);
+            const next = related.locator('details').filter({ has: page.locator('[data-a="chapter-0"]') });
+            await next.locator('summary').tap();
+            await next.locator('[data-a="chapter-0"]').tap();
             const chapter = reader.locator('.scene[data-chapter="0"]');
             if (member) {
                 await chapter.waitFor();
@@ -109,7 +170,6 @@ const fixtures = {
                 assert.match(await questions.first().textContent(), /вопрос\s+1\?/);
                 assert.equal(await page.locator('.cs-overlay').count(), 0);
             } else {
-                const sheet = page.locator('.cs-overlay');
                 await sheet.waitFor();
                 assert.equal(await chapter.count(), 0);
                 await sheet.locator('.cs-grab').tap();
@@ -121,7 +181,23 @@ const fixtures = {
             await reader.locator('article.volume[data-tone="day"]').waitFor();
             await reader.locator('[data-a="close"]').tap();
             assert.equal(await reader.locator('article.volume').getAttribute('data-tone'), 'day');
+            if (member) {
+                await reader.locator('[data-a="saved"]').tap();
+                await collection.locator('.ri-action').tap();
+                const chat = page.locator('.bot-chat-overlay');
+                const message = chat.locator('.chat-textarea');
+                await message.waitFor();
+                assert.equal(await reader.count(), 0, 'The reader must not cover the chat');
+                const initial = await message.inputValue();
+                assert.match(initial, /мастермайнд/);
+                assert.ok(!initial.includes(draft) && !initial.includes(answer));
+                await chat.getByRole('button', { name: 'добавить мой вопрос' }).tap();
+                assert.ok((await message.inputValue()).includes(draft));
+                assert.ok(!(await message.inputValue()).includes(answer));
+                assert.equal(await chat.locator('.chat-bubble.user').count(), 0, 'Adding text does not send a message');
+            }
             assert.deepEqual(subscriptions, [], 'Reading must not access either waitlist');
+            assert.deepEqual(privateRequests, [], 'Never transmit private answers or question drafts');
             assert.deepEqual(errors, []);
             await page.close();
         }

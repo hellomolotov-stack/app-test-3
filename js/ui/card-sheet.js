@@ -24,6 +24,30 @@ const OFFER_PRICE = 5500;
 const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const rub = n => `${Number(n).toLocaleString('ru-RU')} ₽`;
 
+function researchIntro(research, season, permanent) {
+    const meeting = research.kind === 'mastermind';
+    const read = '<div class="cs-ben"><div><b>читать исследование</b><span>все 16 наблюдений и упражнения к ним</span></div></div>';
+    const talk = '<div class="cs-ben"><div><b>обсудить свой вопрос</b><span>предложить тему для мастермайнда и читать конспекты встреч</span></div></div>';
+    return `
+        <div class="cs-research-intro">
+            <h2 id="csResearchTitle">${meeting ? 'прийти со своим вопросом' : esc(research.title || 'продолжить исследование')}</h2>
+            ${meeting ? '<p>дату обсудим с организаторами в чате. сам вопрос можно задать уже на встрече</p>' : ''}
+            <h3>карта интеллигента</h3>
+            ${meeting ? talk + read : read + talk}
+            <div class="cs-ben"><div><b>ходить с нами</b><span>клубные хайки без покупки билета</span></div></div>
+        </div>
+        <div class="cs-plans" role="group" aria-label="срок действия карты">
+            <button type="button" class="cs-plan is-on" data-plan="season" aria-pressed="true">
+                <small>на год</small><b>${rub(season)}</b>
+            </button>
+            <button type="button" class="cs-plan" data-plan="permanent" aria-pressed="false">
+                <small>навсегда</small><b>${rub(permanent)}</b>
+            </button>
+        </div>
+        <details class="cs-more"><summary>подробнее о карте</summary>
+        <p class="cs-note">годовая карта действует год с момента оплаты, бессрочная не требует продления</p>`;
+}
+
 function partnersHtml() {
     // «на утро : на вечер» пока прячем – по ней непонятно, что за скидка
     const list = (state.guestPrivileges?.city || state.privileges?.city || []).filter(p => p && p.title && !/на утро|deep\s*black/i.test(p.title));
@@ -76,11 +100,14 @@ function wireTilt(stage, card) {
 }
 
 // gift: true – после оплаты выбранной карты дарителю приходит ссылка-подарок
-export function openCardSheet({ source = 'главная', hikeDate = '', hikeTitle = '', gift = false, giftDesign, allowTicket = true, cityEvent = false } = {}) {
+export function openCardSheet({ source = 'главная', hikeDate = '', hikeTitle = '', gift = false, giftDesign, allowTicket = true, cityEvent = false, research } = {}) {
+    const fromReader = !gift && !cityEvent && (research?.kind === 'mastermind' || research?.kind === 'reading');
     let offerTimer = null;
     haptic();
     log(gift ? 'подарок: открыл шторку' : 'карта: что внутри', !gift, state.user, { cardSource: source, hike_date: hikeDate });
-    document.querySelector('.cs-overlay')?.remove();
+    const previous = document.querySelector('.cs-overlay');
+    if (previous?.matches('.is-research')) previous.querySelector('.cs-grab')?.click();
+    previous?.remove();
 
     const season = gift ? 5500 : state.popupConfig?.seasonCardPrice || 5500;
     const permanent = gift ? PERMANENT_PRICE : state.popupConfig?.permanentCardPrice || PERMANENT_PRICE;
@@ -98,20 +125,24 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
                     <p data-app-copy="copy_aa587a73fd09eed4e04b">так за столом остаются те, с кем хочется говорить дольше, чем длится вечер. карта интеллигента – твой вход на такие встречи и на все хайки сезона</p>
                     <div class="cs-city-ev"><i>${escT(ev.emoji || '🏙️')}</i><div><b>${escT(ev.title)}</b><small>${Number(ev.capacity) > 0 ? `${Number(ev.capacity)} мест · ` : ''}запишем сразу после оплаты</small></div></div>
                 </div>` : '';
-    const buyLabel = (price, isPermanent) => cityEvent ? `хочу с вами · ${rub(price)}` : isPermanent ? `купить навсегда · ${rub(price)}` : `купить на год · ${rub(price)}`;
+    const buyLabel = (price, isPermanent) => {
+        if (fromReader) return `оформить ${isPermanent ? 'навсегда' : 'на год'} за ${rub(price)}`;
+        return cityEvent ? `хочу с вами · ${rub(price)}` : isPermanent ? `купить навсегда · ${rub(price)}` : `купить на год · ${rub(price)}`;
+    };
 
     // гость в новом интерфейсе: карта в слайдере под защитным покрытием – его можно стереть пальцем
-    const scratch = !gift && state.userCard?.status !== 'active' && isV2();
+    const scratch = !gift && !fromReader && state.userCard?.status !== 'active' && isV2();
     const overlay = document.createElement('div');
-    overlay.className = `cs-overlay${gift ? ' gw-composer' : ''}${cityEvent ? ' is-city' : ''}`;
+    overlay.className = `cs-overlay${gift ? ' gw-composer' : ''}${cityEvent ? ' is-city' : ''}${fromReader ? ' is-research' : ''}`;
     const reader = document.querySelector('.mmr-overlay');
     if (reader) overlay.style.zIndex = String(Math.max(2100, Number(getComputedStyle(reader).zIndex) || 0) + 10);
     overlay.innerHTML = `
         <div class="cs-sheet">
-            <div class="cs-grab"></div>
+            ${fromReader ? '<button type="button" class="cs-grab" aria-label="закрыть и вернуться к исследованию"></button>' : '<div class="cs-grab"></div>'}
             <div class="cs-scroll">
                 ${cityHtml}
-                ${gift ? composerHtml(rub(season), rub(permanent)) + '<details class="gw-benefits"><summary>что даёт карта</summary><p class="gw-hint">годовая карта действует год с момента оплаты, бессрочная — без продлений</p>' : `
+                ${fromReader ? researchIntro(research, season, permanent)
+                    : gift ? composerHtml(rub(season), rub(permanent)) + '<details class="gw-benefits"><summary>что даёт карта</summary><p class="gw-hint">годовая карта действует год с момента оплаты, бессрочная — без продлений</p>' : `
                 <div class="cs-hero${ev ? ' is-under-city' : ''}">
                     <div class="cs-stage"><div class="cs-card${scratch ? ' cs-scratch' : ''}">${scratch ? cardScratchHtml() : `<img src="${CARD_IMG}" alt="карта члена клуба хайкинг интеллигенции">`}</div></div>
                     <h2>${ev ? 'карта интеллигента' : 'интеллигентное окружение'}</h2>
@@ -135,7 +166,7 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
                 ${partnersHtml()}
                 ${statsHtml()}
 
-                ${gift ? '</details>' : `
+                ${gift || fromReader ? '</details>' : `
                 <div data-app-copy="copy_5ebc2aa99a9411db2fc2" class="cs-sec">выбери карту</div>
                 <div class="cs-plans">
                     <button type="button" class="cs-plan is-on" data-plan="permanent">
@@ -154,10 +185,10 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
                 ${gift ? '' : '<button type="button" class="cs-support" id="csSupport">оплачивал билет и не успел сходить? напиши нам – зачтём его в стоимость карты</button>'}
             </div>
             <div class="cs-bar">
-                <button type="button" class="btn btn-yellow cs-buy" id="csBuy">${gift ? `оформить за ${rub(season)}` : buyLabel(permanent, true)}</button>
-                ${gift ? '' : `<button type="button" class="btn cs-buy cs-buy-season" id="csBuySeason">купить на год · ${rub(season)}</button>`}
+                <button type="button" class="btn btn-yellow cs-buy" id="csBuy">${gift ? `оформить за ${rub(season)}` : fromReader ? buyLabel(season, false) : buyLabel(permanent, true)}</button>
+                ${gift || fromReader ? '' : `<button type="button" class="btn cs-buy cs-buy-season" id="csBuySeason">купить на год · ${rub(season)}</button>`}
                 ${ev ? '<div data-app-copy="copy_a7aa1ad0d347a09d321d" class="cs-city-note">после оплаты ты сразу в списке гостей</div>' : ''}
-                ${isReturning || gift || !allowTicket || cityEvent ? '' : `<button type="button" class="cs-ticket" id="csTicket">сначала схожу по билету · ${rub(TICKET_PRICE)}</button>`}
+                ${isReturning || gift || !allowTicket || cityEvent || fromReader ? '' : `<button type="button" class="cs-ticket" id="csTicket">сначала схожу по билету · ${rub(TICKET_PRICE)}</button>`}
                 ${SPLIT_NOTE}
             </div>
         </div>`;
@@ -165,6 +196,10 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
     const tgw = window.Telegram?.WebApp;
     const inset = (tgw?.safeAreaInset?.top || 0) + (tgw?.contentSafeAreaInset?.top || 0);
     const sheet = overlay.querySelector('.cs-sheet');
+    const previousFocus = fromReader ? document.activeElement : null;
+    const researchReader = fromReader ? document.querySelector('.research-reader') : null;
+    const previousInert = researchReader?.inert;
+    const previousOverflow = document.body.style.overflow;
     sheet.style.height = `calc(100% - ${inset ? inset + 24 : 50}px - env(safe-area-inset-bottom, 0px))`;
     if (gift) sheet.style.maxHeight = sheet.style.height;
     document.body.appendChild(overlay);
@@ -177,9 +212,10 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(reserveSpace) : null;
     observer?.observe(bar);
     document.body.style.overflow = 'hidden';
-    requestAnimationFrame(() => overlay.classList.add('is-on'));
+    let closed = false;
+    requestAnimationFrame(() => { if (!closed) overlay.classList.add('is-on'); });
     const giftFields = gift ? mountComposer(sheet, [state.user?.first_name, state.user?.last_name].filter(Boolean).join(' '), giftDesign) : null;
-    if (!gift) wireTilt(overlay.querySelector('.cs-stage'), overlay.querySelector('.cs-card'));
+    if (!gift && !fromReader) wireTilt(overlay.querySelector('.cs-stage'), overlay.querySelector('.cs-card'));
     if (scratch) requestAnimationFrame(() => mountCardScratch(overlay.querySelector('.cs-card'), {
         onEnough: () => window.dispatchEvent(new CustomEvent('club:act', { detail: { type: 'card_scratched' } })),
     }));
@@ -189,31 +225,53 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
     let bought = false;
     act('card_sheet_open');
     const close = () => {
+        if (closed) return;
+        closed = true;
         observer?.disconnect();
         clearInterval(offerTimer);
         act('card_sheet_close', { bought, ms: Date.now() - openedAt });
         overlay.classList.remove('is-on');
         // Под покупкой может оставаться коллекция или читалка: фон не разблокируем.
-        if (!document.querySelector('.acol-overlay, .mmr-overlay')) document.body.style.overflow = '';
+        if (fromReader) {
+            overlay.inert = true;
+            if (researchReader) researchReader.inert = previousInert;
+            document.body.style.overflow = previousOverflow;
+            if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+        } else if (!document.querySelector('.acol-overlay, .mmr-overlay')) document.body.style.overflow = '';
         setTimeout(() => overlay.remove(), 300);
     };
     overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 
     // свайп вниз – общий для всех шторок (sheet-drag.js), тап по ручке тоже закрывает
-    overlay.querySelector('.cs-grab').addEventListener('click', close);
+    const handle = overlay.querySelector('.cs-grab');
+    handle.addEventListener('click', close);
 
-    let plan = gift ? 'season' : 'permanent';
-    let selectedPrice = gift ? season : permanent;
+    let plan = gift || fromReader ? 'season' : 'permanent';
+    let selectedPrice = plan === 'season' ? season : permanent;
     const buyBtn = overlay.querySelector('#csBuy');
+    if (fromReader) {
+        sheet.setAttribute('role', 'dialog');
+        sheet.setAttribute('aria-modal', 'true');
+        sheet.setAttribute('aria-labelledby', 'csResearchTitle');
+        buyBtn.setAttribute('aria-live', 'polite');
+        handle.focus({ preventScroll: true });
+        if (researchReader) researchReader.inert = true;
+        sheet.addEventListener('keydown', e => {
+            if (e.key === 'Escape') { e.preventDefault(); close(); }
+            if (e.key !== 'Tab') return;
+            if (e.shiftKey && e.target === handle) { e.preventDefault(); buyBtn.focus(); }
+            if (!e.shiftKey && e.target === buyBtn) { e.preventDefault(); handle.focus(); }
+        });
+    }
     overlay.querySelectorAll('.cs-plan').forEach(btn => btn.addEventListener('click', () => {
         if (buyBtn.dataset.busy) return;
         haptic();
         plan = btn.dataset.plan;
         selectedPrice = plan === 'permanent' ? permanent : season;
         overlay.querySelectorAll('.cs-plan').forEach(b => b.classList.toggle('is-on', b === btn));
-        // у покупки для себя две постоянные кнопки (навсегда и сезон) – выбор карточки только подсвечивает
-        if (gift) {
-            buyBtn.textContent = `оформить за ${rub(selectedPrice)}`;
+        // В исследовании и у подарка одно действие для выбранного тарифа.
+        if (gift || fromReader) {
+            buyBtn.textContent = fromReader ? buyLabel(selectedPrice, plan === 'permanent') : `оформить за ${rub(selectedPrice)}`;
             overlay.querySelectorAll('.cs-plan').forEach(b => b.setAttribute('aria-pressed', b === btn));
         }
         else { plan = 'permanent'; selectedPrice = permanent; }
@@ -230,7 +288,7 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
             delete buyBtn_.dataset.busy;
             return;
         }
-        if (gift && !overlay.classList.contains('is-on')) return;
+        if (closed || (gift && !overlay.classList.contains('is-on'))) return;
         const wrapping = giftFields?.();
         if (gift) scroll.inert = true;
         act('card_buy');
@@ -250,11 +308,16 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
                 expectedAmount: selectedPrice
             });
             const { url } = payment;
+            if (fromReader && closed) return;
             if (gift) {
                 if (!overlay.classList.contains('is-on')) return;
                 await saveWrapping(payment, wrapping, plan);
                 if (!overlay.classList.contains('is-on')) return;
-            } else rememberCardPayment({ hikeDate, hikeTitle, plan });
+            } else {
+                // Передаём только цель возврата. Личные записи остаются в читалке.
+                const target = fromReader ? (research.kind === 'mastermind' ? 'mastermind' : research.chapter) : undefined;
+                rememberCardPayment({ hikeDate, hikeTitle, plan, research: target });
+            }
             openLink(url, gift ? 'оплата подарочной карты' : plan === 'offer' ? 'оплата карты по спецпредложению' : (plan === 'permanent' ? 'оплата бессрочной карты' : 'оплата сезонной карты'), true);
             bought = true;
             close();
@@ -268,13 +331,17 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
             alert(paymentErrorText(err, gift ? 'не удалось подготовить подарок. оплата не открывалась, попробуй ещё раз' : 'Не удалось открыть оплату. Проверь соединение и попробуй ещё раз.'));
         }
     };
-    buyBtn.addEventListener('click', () => pay(buyBtn, gift ? plan : (plan === 'offer' ? 'offer' : 'permanent'), gift ? selectedPrice : (plan === 'offer' ? selectedPrice : permanent)));
+    buyBtn.addEventListener('click', () => {
+        if (gift || fromReader || plan === 'offer') return pay(buyBtn, plan, selectedPrice);
+        return pay(buyBtn, 'permanent', permanent);
+    });
     seasonBtn?.addEventListener('click', () => pay(seasonBtn, 'season', season));
 
     // личное спецпредложение: показываем, только если сервер подтвердил его для этого человека
     if (!gift && state.userCard?.status !== 'active') {
         getCardOffer().then(offer => {
-            if (!offer?.active || !document.body.contains(overlay) || buyBtn.dataset.busy) return;
+            if (!offer?.active || closed || !document.body.contains(overlay) || buyBtn.dataset.busy) return;
+            const offerAnchor = overlay.querySelector(fromReader ? '.cs-research-intro' : '.cs-members');
             const price = offer.price || OFFER_PRICE, full = offer.full_price || permanent;
             const left = () => {
                 const ms = offer.expires_at * 1000 - Date.now();
@@ -288,7 +355,7 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
                 log('карта: показали приглашение в круг', true, state.user, { source });
                 const n = Number(offer.tickets_count) || 0, a = n % 10, b = n % 100;
                 const tw = `${n} ${a === 1 && b !== 11 ? 'билет' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'билета' : 'билетов'}`;
-                overlay.querySelector('.cs-members')?.insertAdjacentHTML('afterend', `
+                offerAnchor?.insertAdjacentHTML('afterend', `
                 <div class="cs-circle">
                     <div data-app-copy="copy_ecdb74343caa9f4c74b8" class="cs-circle-tag">🤝 приглашение в близкий круг</div>
                     <p data-app-copy="copy_8da7763628d5c3219d47">мы рады знакомству с тобой и хотим видеть тебя в нашем близком кругу. поэтому засчитываем все твои билеты в карту: хайки с нами должны быть для тебя свободными, без билетов</p>
@@ -299,12 +366,12 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
                 overlay.querySelector('.cs-note')?.remove();
                 plan = 'offer';
                 selectedPrice = price;
-                buyBtn.textContent = `купить за ${rub(price)}`;
+                buyBtn.textContent = fromReader ? buyLabel(price, true) : `купить за ${rub(price)}`;
                 seasonBtn?.remove();
                 return;
             }
             log('карта: показали спецпредложение', true, state.user, { source });
-            overlay.querySelector('.cs-members')?.insertAdjacentHTML('afterend', `
+            offerAnchor?.insertAdjacentHTML('afterend', `
                 <div class="cs-offer">
                     <div data-app-copy="copy_a1e4d63635fd74a08702" class="cs-offer-tag">🎁 спецпредложение для тебя</div>
                     <div class="cs-offer-price"><b>${rub(price)}</b> <s>${rub(full)}</s></div>
@@ -316,7 +383,7 @@ export function openCardSheet({ source = 'главная', hikeDate = '', hikeTi
             overlay.querySelector('.cs-note')?.remove();
             plan = 'offer';
             selectedPrice = price;
-            buyBtn.textContent = `купить за ${rub(price)}`;
+            buyBtn.textContent = fromReader ? buyLabel(price, true) : `купить за ${rub(price)}`;
             seasonBtn?.remove();
             offerTimer = setInterval(() => {
                 const l = left();
