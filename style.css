@@ -5338,21 +5338,40 @@ button.rt-row:active { background: rgba(255, 255, 255, .11); }
 .cs-bar .split-note { margin-top: 0; }
 
 /* Вход из исследования. Вопрос и условия на одном экране, остальные возможности раскрываются. */
+.cs-overlay.is-research .cs-sheet {
+    background: #14191f; color: #e3e9ef; border: 0; box-shadow: 0 -8px 40px #0004 !important;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", HIRead, Arial, sans-serif;
+    letter-spacing: -.016em;
+}
+.cs-overlay.is-research .cs-sheet::before { display: none; }
+.cs-overlay.is-research .cs-scroll { min-height: 0; padding-bottom: 12px; }
+.cs-overlay.is-research .cs-bar { position: static; flex: none; background: none !important; }
 .cs-overlay.is-research .cs-grab { height: 44px; border: 0; padding: 0; background: none; }
-.cs-research-intro { text-align: left; overflow-wrap: anywhere; color: #fff; }
-.cs-research-intro h2 { font-size: 26px; font-weight: 700; line-height: 1.12; letter-spacing: -.02em; }
-.cs-research-intro p { margin-top: 8px; font-size: 15px; line-height: 1.4; color: rgba(255,255,255,.78); }
-.cs-research-intro h3 { margin: 24px 0 4px; font-size: 18px; font-weight: 700; }
+.cs-research-intro { text-align: left; overflow-wrap: anywhere; }
+.cs-research-intro h2 { font-size: clamp(23px, 6.45vw, 26px); font-weight: 600; line-height: 1.16; letter-spacing: -.036em; text-wrap: pretty; }
+.cs-research-intro p { margin-top: 13px; font-size: 16px; line-height: 1.4; color: #acc0d0; }
+.cs-research-intro h3 { margin: 24px 0 6px; font-size: 18px; font-weight: 600; }
 .cs-research-intro .cs-ben { padding: 8px 0; border: 0; }
-.cs-research-intro .cs-ben span { font-size: 14px; color: rgba(255,255,255,.75); }
+.cs-research-intro .cs-ben b { font-size: 16px; font-weight: 500; color: inherit; }
+.cs-research-intro .cs-ben span { font-size: 14px; color: #acc0d0; }
 .cs-overlay.is-research .cs-plans { margin: 16px 0 8px; }
 .cs-overlay.is-research .cs-plan { padding: 10px 12px; border-radius: 15px; }
 .cs-overlay.is-research .cs-plan small { font-size: 14px; }
 .cs-overlay.is-research .cs-plan.is-on small { color: var(--yellow); }
 .cs-overlay.is-research .cs-plan b { font-size: 18px; font-weight: 650; margin-top: 2px; }
-.cs-overlay.is-research .cs-more summary { color: #fff; padding: 12px 0; font-size: 15px; cursor: pointer; }
-.cs-overlay.is-research .cs-support { color: rgba(255,255,255,.72); font-size: 14px; line-height: 1.4; }
-.cs-overlay.is-research .cs-buy { white-space: normal; height: auto; min-height: 52px; padding: 10px; }
+.cs-overlay.is-research .cs-more summary { display: flex; align-items: center; min-height: 44px; list-style: none; color: #95cbf7; font-size: 15px; cursor: pointer; }
+.cs-overlay.is-research .cs-more summary::-webkit-details-marker { display: none; }
+.cs-overlay.is-research .cs-more .cs-ben { border: 0; }
+.cs-overlay.is-research .cs-support {
+    min-height: 44px; margin: 0; color: #95cbf7; font-size: 15px; line-height: 1.4;
+    text-align: left; letter-spacing: -.016em; text-decoration: none;
+}
+@media (max-height: 740px) {
+    .cs-research-intro .cs-ben { padding: 6px 0; }
+    .cs-research-intro h3 { margin-top: 18px; }
+    .cs-overlay.is-research .cs-plans { margin: 12px 0 6px; }
+}
+.cs-overlay.is-research .cs-buy { white-space: normal; height: auto; min-height: 48px; padding: 10px; font-size: 15px; font-weight: 600; }
 .cs-overlay.is-research :is(button,summary):focus-visible { outline: 2px solid var(--yellow); outline-offset: -3px; }
 
 /* ==================== «ПОТРИ КАРТУ» НА ГЛАВНОЙ ==================== */

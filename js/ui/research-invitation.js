@@ -141,9 +141,7 @@ export function createResearchInvitation({ key, isMember, onCard, onContact, onR
                 info,
             );
         }
-        const read = action('ri-read', 'читать дальше', onRead);
-        read.append(node('span', 'ri-hint', member ? 'ещё 15 наблюдений' : 'ещё 15 с картой'));
-        box.append(read);
+        box.append(action('ri-read', member ? 'читать дальше' : 'ещё 15 наблюдений с картой', onRead));
         return box;
     }
 

@@ -8,18 +8,10 @@ import { continuations, preface, topics, vocation } from './research-content.js'
 
 const ns = 'http://www.w3.org/2000/svg';
 const paths = {
-    menu: 'M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1',
     mark: 'M6 3h12a1 1 0 0 1 1 1v17l-7-4.4L5 21V4a1 1 0 0 1 1-1Z',
-    right: 'M4 12h16m-7-7 7 7-7 7',
-    left: 'M20 12H4m7-7-7 7 7 7',
-    down: 'm5 9 7 7 7-7',
-    up: 'm5 15 7-7 7 7',
-    plus: 'M5 12h14M12 5v14',
-    minus: 'M5 12h14',
     yes: 'm4 12 5 5L20 6',
     close: 'M5 5l14 14M19 5 5 19',
-    next: 'm9 5 7 7-7 7',
-    book: 'M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14',
+    lock: 'M7 10V7a5 5 0 0 1 10 0v3M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM12 14v3',
 };
 function icon(k) {
     const s = document.createElementNS(ns, 'svg'),
@@ -43,8 +35,6 @@ function button(act, txt, cls = '', symbol = '') {
     if (symbol) e.prepend(icon(symbol));
     return e;
 }
-paths.back = 'm15.5 4-8 8 8 8';
-paths.lock = 'M7 10V7a5 5 0 0 1 10 0v3M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM12 14v3';
 const titles = ['самостоятельность и поддержка', 'поиск призвания', ...topics];
 // Keep the existing local bookmark IDs. Only the display order swaps 01 and 02.
 const order = [1, 0, ...topics.map((_, i) => i + 2)];
@@ -52,18 +42,8 @@ const serial = n => index(order.indexOf(n));
 const parts = ['начало', 'личный опыт', 'наша интерпретация', 'чит-код', 'вопрос к себе'];
 const index = (i) => String(i + 1).padStart(2, '0');
 
-function heading(c) {
-    if (c >= 2) {
-        const words = titles[c].replaceAll(' ', ' ').split(' ');
-        const split = Math.max(1, Math.floor(words.length / 2));
-        const title = tag('h1', 'hi-title topic-title', words.slice(0, split).join(' ') + ' ');
-        title.append(tag('em', '', words.slice(split).join(' ')));
-        return title;
-    }
-    const h = tag('h1', 'hi-title', c ? 'поиск' : 'самостоятельность');
-    h.append(tag('br'), tag('em', '', c ? 'призвания' : 'и поддержка'));
-    return h;
-}
+// A few exercises repeat the question as a title, apart from punctuation.
+const comparable = text => text.toLowerCase().replace(/[\s?.!]+/g, ' ').trim();
 
 // Индексы из рукописи: 1 — «поиск призвания», 0 — «самостоятельность и поддержка».
 const first = 1;
@@ -105,13 +85,13 @@ export function researchBookHtml() {
           <span class="fibre"></span>
           <span class="hinge"></span>
           <span class="publisher"></span>
-          <span class="start-reading"><span data-symbol="book"></span>Открыть</span>
+          <span class="start-reading">открыть</span>
         </span>
       </span>
     </button>
     <div class="access-line for-guest">
-      <span>первая тема бесплатно</span><i aria-hidden="true"></i>
-      <button type="button" class="more-link" data-flow="get-card">ещё 15 с картой<span data-symbol="next"></span></button>
+      <span>первая тема бесплатно</span>
+      <button type="button" class="more-link" data-flow="get-card">ещё 15 с картой</button>
     </div>
   </section>
  </div>`;
@@ -121,7 +101,6 @@ export function wireResearchBook() {
     const host = document.querySelector('.research-book-host');
     if (!host || host.dataset.wired) return;
     host.dataset.wired = '1';
-    host.querySelectorAll('[data-symbol]').forEach((el) => el.append(icon(el.dataset.symbol)));
     updateMark(host, remembered(readerKey()).last);
     host.querySelector('[data-flow="launch"]').addEventListener('click', () => openResearchBook());
     host.querySelector('[data-flow="get-card"]').addEventListener('click', () => offer());
@@ -211,18 +190,23 @@ export function openResearchBook(destination) {
     function copy(c, p) {
         const box = tag('div', 'prose');
         box.append(fragment(chapters[c].pages[p]));
-        box.querySelectorAll('summary').forEach((el) => {
-            el.append(icon('down'));
-        });
         if (p === 4) {
-            if (c === first) box.querySelector('.question').after(invitation.render());
+            if (c === first) {
+                const invite = invitation.render();
+                const links = tag('div', 'footlinks');
+                const source = box.querySelector('details.sources');
+                links.append(source, button('open-3', 'к упражнению', 'related-back'));
+                box.querySelector('.question').after(invite, links);
+            }
             box.querySelectorAll('details .n').forEach(label => {
                 const n = order[Number(label.textContent) - 1];
                 if (n === undefined || n === c) return;
-                label.closest('details').append(button('chapter-' + n, locked(n) ? 'читать с картой' : 'открыть наблюдение', 'jumpBack', locked(n) ? 'lock' : 'book'));
+                label.closest('details').append(button('chapter-' + n, locked(n) ? 'читать с картой' : 'открыть наблюдение', 'jumpBack'));
             });
         }
         if (p === 3) {
+            const title = box.querySelector('.take h2');
+            if (s.view === 'read' && title && comparable(title.textContent) === comparable(qs[c][p])) title.remove();
             const save = button('keep-' + c, '', 'keep');
             save.dataset.code = String(c);
             (box.querySelector('.take') || box).append(save);
@@ -255,13 +239,14 @@ export function openResearchBook(destination) {
         last: pick(v.last, [-1, ...order]),
         lastPage: pick(v.lastPage, [0, 1, 2, 3, 4, 5]),
         tone: pick(v.tone, ['night', 'day', 'warm']),
-        face: pick(v.face, ['serif', 'ui']),
+        // The previous reader wrote face: "serif" even when nobody chose a font.
+        face: pick(v.readingFont, ['ui', 'serif']),
         size: pick(v.size, [0, -2, -1, 1, 2]),
         saved: titles.map((_, j) => v.saved?.[j] === true),
         recent: titles.map((_, j) => pick(v.recent?.[j], [-1, 0, 1, 2, 3, 4])),
         offsets: Array.from({ length: titles.length * 6 }, (_, j) => Math.max(0, Math.min(1, Number(v.offsets?.[j]) || 0))),
     };
-    let scene, page, overlay, opener, counter, meter, scrollTimer, request;
+    let scene, page, overlay, opener, counter, scrollTimer, request;
     // Статус на главной влияет только на подсказку. Сами страницы всегда запрашиваем у сервера.
     const locked = (n) => n !== first && !s.member;
     const hasSaved = () => s.saved.some((saved, n) => saved && !locked(n));
@@ -295,7 +280,7 @@ export function openResearchBook(destination) {
         try {
             localStorage.setItem(
                 key,
-                JSON.stringify({ last, lastPage, tone, face, size, saved, recent, offsets }),
+                JSON.stringify({ last, lastPage, tone, readingFont: face, size, saved, recent, offsets }),
             );
         } catch {}
     }
@@ -399,13 +384,6 @@ export function openResearchBook(destination) {
         volume.dataset.face = s.face;
         volume.style.setProperty('--font-step', [-2, -1, 0, 2, 4][s.size + 2] + 'px');
         device.dataset.theme = s.tone;
-        const top = s.view === 'home' || s.view === 'index';
-        device.style.setProperty(
-            '--reader-top',
-            (top
-                ? { day: '#d1e7f8', warm: '#f1dfc3', night: '#223b55' }
-                : { day: '#fdfdfc', warm: '#f7f0df', night: '#14191f' })[s.tone],
-        );
     }
     function aa() {
         const b = named(button('settings', '', 'aa'), 'настройки чтения');
@@ -415,9 +393,11 @@ export function openResearchBook(destination) {
     }
     function head() {
         const h = tag('header', 'bar'),
-            toIndex = button('index', 'оглавление', '', 'menu');
-        const saved = named(button('saved', s.view === 'read' ? '' : 'мои чит-коды', '', 'mark'), 'мои чит-коды');
-        const back = (act, title) => button(act, title, 'nav-left', 'back');
+            toIndex = button('index', 'оглавление');
+        const saved = s.view === 'read'
+            ? named(button('saved', '', '', 'mark'), 'мои чит-коды')
+            : button('saved', 'мои чит-коды');
+        const back = (act, title) => button(act, title, 'nav-left');
         if (s.view === 'home') h.append(toIndex, saved);
         if (s.view === 'read') {
             const tools = tag('div', 'tools');
@@ -452,22 +432,17 @@ export function openResearchBook(destination) {
         const b = button(action, '', 'step'),
             t = tag('span', '', name);
         t.prepend(tag('small', '', subtitle));
-        b.append(t, icon('right'));
+        b.append(t);
         return b;
     }
     function nextChapter() {
         const n = order[order.indexOf(s.chapter) + 1];
         if (n === undefined) return step('index', 'к оглавлению', 'конец наблюдения');
-        const b = step(
+        return step(
             'chapter-' + n,
             titles[n],
             locked(n) ? 'дальше с картой интеллигента' : 'следующее наблюдение',
         );
-        if (locked(n)) {
-            b.classList.add('locked');
-            b.lastChild.replaceWith(icon('lock'));
-        }
-        return b;
     }
     function hero(toc = false) {
         const section = tag('section', 'hero'),
@@ -475,16 +450,15 @@ export function openResearchBook(destination) {
         const jacket = named(button('cover', '', 'jacket'), 'рассмотреть обложку');
         jacket.setAttribute('aria-haspopup', 'dialog');
         if (toc) {
-            const name = tag('h1', 'hi-title', 'человеческий');
-            name.append(tag('br'), tag('em', '', 'опыт. 2026'));
-            const facts = tag('div', 'facts', '12 мастермайндов');
-            facts.append(tag('span', '', '5 часов 11 минут записей'));
+            const name = tag('h1', 'hi-title', 'человеческий опыт. 2026');
+            const facts = tag('div', 'facts', '12 мастермайндов');
+            facts.append(tag('span', '', '5 часов 11 минут записей'));
             col.append(name, facts);
         } else
             col.append(
                 tag('div', 'eyebrow', 'наблюдение ' + serial(s.chapter)),
-                heading(s.chapter),
-                button('all', 'читать подряд', 'primary', 'book'),
+                tag('h1', 'hi-title', titles[s.chapter]),
+                button('all', 'читать подряд', 'primary'),
             );
         section.append(jacket, col);
         return section;
@@ -500,20 +474,19 @@ export function openResearchBook(destination) {
                 b.setAttribute('aria-current', 'step');
                 named(b, 'продолжить чтение. ' + title);
             }
-            b.append(tag('span', 'num', index(n)), tag('span', 'qname', title), icon('next'));
+            b.append(tag('span', 'num', index(n)), tag('span', 'qname', title));
             rows.append(b);
         });
         const f = tag('footer', 'finish');
         f.append(nextChapter());
-        if (fromRelated) page.append(button('related', 'к выбору продолжения', 'related-back', 'back'));
+        if (fromRelated) page.append(button('related', 'к выбору продолжения', 'related-back'));
         page.append(hero(), h, rows, f);
     }
     function progress(n) {
         s.recent[s.chapter] = n;
         if (counter.dataset.step === String(n)) return;
         counter.dataset.step = String(n);
-        counter.textContent = n + 1 + ' из 5';
-        Array.from(meter.children).forEach((el, i) => (el.className = i === n ? 'active' : i < n ? 'past' : ''));
+        counter.textContent = n + 1 + ' из 5';
     }
     const slot = () => 6 * s.chapter + s.page;
     function record() {
@@ -534,35 +507,35 @@ export function openResearchBook(destination) {
     function reading() {
         s.last = s.chapter;
         s.lastPage = s.page;
-        meter = tag('div', 'hairline');
-        meter.setAttribute('aria-hidden', 'true');
-        for (let i = 0; i < 5; i++) meter.append(tag('span'));
-        scene.insertBefore(meter, page);
-        const row = tag('footer', 'navrow'),
-            p = s.page;
+        const p = s.page;
         qs[s.chapter].forEach((question, i) => {
             if (p !== 5 && i !== p) return;
-            const leaf = tag('section', 'leaf');
-            leaf.append(tag('div', 'eyebrow', parts[i]));
-            if (s.chapter !== first || i !== 4) leaf.append(tag('h2', 'prompt', question));
+            const invitationPage = s.chapter === first && i === 4;
+            const leaf = tag('section', invitationPage ? 'leaf with-invite' : 'leaf');
+            if (!invitationPage) {
+                if (i !== 0) leaf.append(tag('div', 'eyebrow', parts[i]));
+                leaf.append(tag('h2', 'prompt', question));
+            }
             leaf.append(copy(s.chapter, i));
             page.append(leaf);
         });
-        if (s.chapter === first && p >= 4) {
-            if (p === 4) page.append(button('open-3', 'вернуться к упражнению', 'related-back'));
-            progress(p === 5 ? 0 : p);
-            return;
-        }
-        if (p > 0 && p < 5) row.append(named(button('open-' + (p - 1), '', 'prev', 'left'), 'предыдущий вопрос'));
-        row.append(p < 4 ? step('open-' + (p + 1), qs[s.chapter][p + 1], 'следующий вопрос') : nextChapter());
+        progress(p === 5 ? 0 : p);
+        if (s.chapter === first && p >= 4) return;
+        const row = tag('footer', 'navrow');
+        if (p > 0 && p < 5) row.append(named(button('open-' + (p - 1), 'назад', 'prev'), 'назад к предыдущему вопросу'));
+        if (p < 4) {
+            const label = p === 2 ? 'к упражнению' : p === 3 ? 'вопрос к себе' : 'следующий вопрос';
+            const next = button('open-' + (p + 1), label, 'next');
+            named(next, label + '. ' + qs[s.chapter][p + 1]);
+            row.append(next);
+        } else row.append(nextChapter());
         if (p === 5) page.append(row);
         else scene.append(row);
-        progress(p === 5 ? 0 : p);
     }
     function option(act, title, n = '') {
-        const b = button(act, title, 'index-row');
+        const b = button(act, '', 'index-row');
         if (n) b.prepend(tag('span', 'ix', n));
-        b.append(icon('next'));
+        b.append(tag('span', '', title));
         return b;
     }
     function restoreRelated() {
@@ -579,7 +552,6 @@ export function openResearchBook(destination) {
             const item = tag('details');
             const summary = tag('summary', '', question);
             summary.prepend(tag('span', 'n', serial(n)));
-            summary.append(icon('down'));
             item.open = chosen === n;
             item.addEventListener('toggle', () => {
                 if (!item.open || !item.isConnected) return;
@@ -613,11 +585,13 @@ export function openResearchBook(destination) {
             order.forEach((n, position) => {
                 const b = option('chapter-' + n, titles[n], index(position));
                 if (locked(n)) {
+                    if (position === 1) {
+                        const gate = tag('h3', 'gate-note', 'с картой интеллигента');
+                        gate.prepend(icon('lock'));
+                        info.append(gate);
+                    }
                     b.classList.add('locked');
                     named(b, index(position) + ' ' + titles[n] + ', с картой интеллигента');
-                    const wrap = tag('span', '', titles[n]);
-                    if (position === 1) wrap.append(tag('span', 'gate-note', 'с картой интеллигента'));
-                    b.replaceChildren(tag('span', 'ix', index(position)), wrap, icon('lock'));
                 }
                 if (s.chapter === n) b.setAttribute('aria-current', 'true');
                 info.append(b);
@@ -628,14 +602,14 @@ export function openResearchBook(destination) {
             if (personal) info.append(personal);
             if (!hasSaved() && !personal)
                 info.append(
-                    tag('p', 'message', 'здесь появятся чит-коды, которые ты сохранишь во время чтения.'),
+                    tag('p', 'message', 'здесь появятся чит-коды, которые ты сохранишь во время чтения'),
                     option('code-' + s.chapter, 'к чит-коду этого наблюдения'),
                 );
             order.forEach(n => {
                 if (!s.saved[n] || !chapters[n] || locked(n)) return;
                 const code = copy(n, 3);
                 code.prepend(tag('div', 'eyebrow', titles[n]));
-                code.append(button('code-' + n, 'к наблюдению', 'jumpBack', 'book'));
+                code.append(button('code-' + n, 'к наблюдению', 'jumpBack'));
                 info.append(code);
             });
         }
@@ -728,7 +702,7 @@ export function openResearchBook(destination) {
             );
             const faces = tag('div', 'faces'),
                 tones = tag('div', 'tones');
-            faces.append(button('serif', 'с засечками'), button('ui', 'системный'));
+            faces.append(button('ui', 'системный'), button('serif', 'с засечками'));
             for (const [key, label] of [
                 ['day', 'день'],
                 ['warm', 'бумага'],
@@ -777,6 +751,16 @@ export function openResearchBook(destination) {
         if (request) return;
         if (e.target === overlay) {
             dismiss();
+            return;
+        }
+        const summary = e.target.closest('summary');
+        if (summary) {
+            // The source may sit on the last visible line of the page.
+            const details = summary.parentElement;
+            requestAnimationFrame(() => {
+                if (!details.isConnected || !details.open) return;
+                details.scrollIntoView({ block: details.offsetHeight > page.clientHeight ? 'start' : 'nearest' });
+            });
             return;
         }
         const b = e.target.closest('[data-a]');

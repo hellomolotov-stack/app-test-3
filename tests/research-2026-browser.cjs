@@ -47,7 +47,9 @@ const fixtures = {
                         if (!member) return route.fulfill({ status: 403, json: { error: 'card required' } });
                         return route.fulfill({ json: {
                             questions: Array.from({ length: 5 }, (_, i) => `вопрос ${i + 1}?`),
-                            pages: Array.from({ length: 5 }, (_, i) => `<p>страница ${i + 1}</p>`),
+                            pages: Array.from({ length: 5 }, (_, i) => i === 3
+                                ? '<div class="take"><h2>вопрос 4</h2><p>пробное упражнение</p></div>'
+                                : `<p>страница ${i + 1}</p>`),
                         } });
                     }
                     if (u.pathname === '/api/me') return route.fulfill({ json: { uid: '123', card: { status: member ? 'active' : 'inactive', hikes: 0, cardUrl: member ? '/assets/card-front.jpg' : '' }, regs: ticket ? { '2027-01-03': true } : {}, notes: [], stories: [], collections: {}, people: [], links: [], stats: {} } });
@@ -101,14 +103,33 @@ const fixtures = {
             await cover.tap();
             await night.waitFor();
             assert.equal(await reader.count(), 1);
+            assert.equal(await night.getAttribute('data-face'), 'ui');
+            assert.equal(await reader.locator('.question-row').count(), 5);
+            assert.equal(await reader.locator('.question-row svg').count(), 0);
+            await reader.locator('[data-a="index"]').tap();
+            assert.equal(await reader.locator('.index-row[data-a^="chapter-"]').count(), 16);
+            assert.equal(await reader.locator('.gate-note').count(), member ? 0 : 1);
+            assert.equal(await reader.locator('.index-row.locked').count(), member ? 0 : 15);
+            await reader.locator('[data-a="intro"]').tap();
+            await reader.locator('.preface').waitFor();
+            await reader.locator('[data-a="chapter-1"]').tap();
             await reader.locator('[data-a="all"]').tap();
             const leaves = reader.locator('.page .leaf');
             await leaves.first().waitFor();
             assert.equal(await leaves.count(), 5, 'The full first chapter is open to everyone');
             const last = leaves.last();
+            assert.equal(await reader.locator('.hairline').count(), 0);
+            assert.equal(await reader.locator('.counter').count(), 1);
+            assert.match(await last.locator('.footlinks summary').textContent(), /^о\s+встрече$/);
+            assert.equal(await last.locator('.footlinks [data-a="open-3"]').count(), 1);
             assert.equal(await last.locator('.question').count(), 1);
             assert.equal(await last.locator('.prompt').count(), 0, 'Show the final question only once');
             const invite = last.locator('.research-invite');
+            assert.equal(await invite.locator('.ri-read').textContent(), member ? 'читать дальше' : 'ещё 15 наблюдений с картой');
+            assert.equal(await last.evaluate(leaf => {
+                const face = selector => getComputedStyle(leaf.querySelector(selector)).fontFamily;
+                return face('.question') === face('.ri-heading') && face('.question') === face('textarea.ri-question');
+            }), true);
             assert.match(await invite.locator('.ri-intro').textContent(), /на\s+мастермайнде/);
             assert.doesNotMatch(await invite.textContent(), /привале|книг/i);
             const question = invite.locator('.ri-question');
@@ -140,6 +161,8 @@ const fixtures = {
                 assert.match(await sheet.locator('h2').first().textContent(), /своим\s+вопросом/);
                 assert.doesNotMatch(await sheet.textContent(), /private_(answer|question)_fixture/);
                 assert.equal(await sheet.locator('.cs-buy').count(), 1);
+                assert.ok(await sheet.evaluate(el => el.querySelector('.cs-scroll').getBoundingClientRect().bottom
+                    <= el.querySelector('.cs-bar').getBoundingClientRect().top + 1), 'Stay clear of the payment controls');
                 const selected = sheet.locator('.cs-plan[aria-pressed="true"]');
                 const checkPlan = async plan => {
                     assert.equal(await selected.getAttribute('data-plan'), plan);
@@ -169,6 +192,15 @@ const fixtures = {
                 assert.equal(await questions.count(), 5);
                 assert.match(await questions.first().textContent(), /вопрос\s+1\?/);
                 assert.equal(await page.locator('.cs-overlay').count(), 0);
+                await reader.locator('[data-a="open-3"]').tap();
+                assert.equal(await reader.locator('.take h2').count(), 0, 'Do not repeat the heading in an exercise');
+                await reader.locator('[data-a="keep-0"]').tap();
+                await reader.locator('[data-a="saved"]').tap();
+                await reader.locator('.aux .take h2').waitFor();
+                await reader.locator('[data-a="resume"]').tap();
+                await reader.locator('.next').tap();
+                await reader.locator('.prev').tap();
+                assert.match(await reader.locator('.counter').textContent(), /4\s+из\s+5/);
             } else {
                 await sheet.waitFor();
                 assert.equal(await chapter.count(), 0);
@@ -177,6 +209,12 @@ const fixtures = {
                 if (!await reader.count()) await cover.tap();
             }
             await reader.locator('[data-a="settings"]').tap();
+            await reader.locator('[data-a="warm"]').tap();
+            await reader.locator('[data-a="serif"]').tap();
+            await reader.locator('[data-a="larger"]').tap();
+            await reader.locator('article.volume[data-tone="warm"][data-face="serif"]').waitFor();
+            assert.ok(await reader.locator('.page').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            await reader.locator('[data-a="ui"]').tap();
             await reader.locator('[data-a="day"]').tap();
             await reader.locator('article.volume[data-tone="day"]').waitFor();
             await reader.locator('[data-a="close"]').tap();
